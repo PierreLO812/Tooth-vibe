@@ -789,7 +789,7 @@ namespace ToothVibe
             v.Measures = f.Annotations != null ? f.Annotations : new List<ScanAnnotation>();
             try
             {
-                v.MeshObj = MeshIO.Load(Store.FilePath(f));
+                v.MeshObj = MeshIO.Load(Store.MaterializeFile(f));
             }
             catch (Exception ex)
             {

@@ -1,0 +1,264 @@
+// Exploitation : verrou mono-ecrivain pour dossier reseau (NAS),
+// journal de plantage sans donnees patient, envoi au support.
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Windows.Forms;
+
+namespace ToothVibe
+{
+    // Verrou mono-ecrivain : un seul poste ecrit dans le dossier de donnees
+    // (local ou NAS). Les autres postes ouvrent en lecture seule, jamais de
+    // perte de donnees. Un verrou de plus de 2 minutes sans battement de
+    // coeur est considere comme orphelin (poste plante) et repris.
+    public static class NasLock
+    {
+        private const string LockName = "writer.lock";
+        public static bool IsWriter;
+        private static System.Threading.Timer _heartbeat;
+
+        public static string LockPath { get { return Path.Combine(Store.DataDir, LockName); } }
+
+        public static bool Acquire(out string reason)
+        {
+            reason = "";
+            try
+            {
+                Directory.CreateDirectory(Store.DataDir);
+                if (File.Exists(LockPath))
+                {
+                    LockInfo info = Read();
+                    if (info != null)
+                    {
+                        bool sameMachine = info.Machine == Environment.MachineName;
+                        bool fresh = (DateTime.UtcNow - info.HeartbeatUtc).TotalMinutes < 2;
+                        if (!sameMachine && fresh)
+                        {
+                            reason = "poste " + info.Machine + " (utilisateur " + info.User + ") depuis " +
+                                     info.HeartbeatUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+                            return false;
+                        }
+                    }
+                }
+                Write();
+                IsWriter = true;
+                _heartbeat = new System.Threading.Timer(delegate { try { if (IsWriter) Write(); } catch { } },
+                    null, 30000, 30000);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                reason = "dossier de donnees inaccessible (" + ex.Message + ")";
+                return false;
+            }
+        }
+
+        public static void Release()
+        {
+            try
+            {
+                if (_heartbeat != null) _heartbeat.Dispose();
+                if (IsWriter && File.Exists(LockPath)) File.Delete(LockPath);
+            }
+            catch { }
+            IsWriter = false;
+        }
+
+        private static void Write()
+        {
+            LockInfo info = new LockInfo();
+            info.Machine = Environment.MachineName;
+            info.User = Store.CurrentUser != null ? Store.CurrentUser.DisplayName : Environment.UserName;
+            info.Pid = Process.GetCurrentProcess().Id;
+            info.HeartbeatUtc = DateTime.UtcNow;
+            File.WriteAllText(LockPath, info.ToJson(), Encoding.UTF8);
+        }
+
+        private static LockInfo Read()
+        {
+            try
+            {
+                string json = File.ReadAllText(LockPath, Encoding.UTF8);
+                return LockInfo.FromJson(json);
+            }
+            catch { return null; }
+        }
+    }
+
+    public class LockInfo
+    {
+        public string Machine = "";
+        public string User = "";
+        public int Pid;
+        public DateTime HeartbeatUtc;
+
+        public string ToJson()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("{\"machine\":\"").Append(Escape(Machine)).Append("\",\"user\":\"").Append(Escape(User))
+              .Append("\",\"pid\":").Append(Pid)
+              .Append(",\"heartbeat\":\"").Append(HeartbeatUtc.ToString("o")).Append("\"}");
+            return sb.ToString();
+        }
+
+        public static LockInfo FromJson(string json)
+        {
+            LockInfo info = new LockInfo();
+            info.Machine = Grab(json, "machine");
+            info.User = Grab(json, "user");
+            string pid = Grab(json, "pid");
+            int p;
+            int.TryParse(pid, out p);
+            info.Pid = p;
+            DateTime h;
+            DateTime.TryParse(Grab(json, "heartbeat"), null, System.Globalization.DateTimeStyles.RoundtripKind, out h);
+            if (h.Kind == DateTimeKind.Local) h = h.ToUniversalTime();
+            info.HeartbeatUtc = h;
+            return info;
+        }
+
+        private static string Grab(string json, string key)
+        {
+            string needle = "\"" + key + "\":";
+            int i = json.IndexOf(needle, StringComparison.Ordinal);
+            if (i < 0) return "";
+            int start = i + needle.Length;
+            if (start < json.Length && json[start] == '"')
+            {
+                int end = json.IndexOf('"', start + 1);
+                if (end < 0) return "";
+                return json.Substring(start + 1, end - start - 1);
+            }
+            int stop = json.IndexOf(',', start);
+            if (stop < 0) stop = json.IndexOf('}', start);
+            if (stop < 0) stop = json.Length;
+            return json.Substring(start, stop - start).Trim();
+        }
+
+        private static string Escape(string s) { return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\""); }
+    }
+
+    // Politique anti-force-brute partagee (connexion et deverrouillage) :
+    // delai exponentiel a partir du 5e echec, plafonne a 5 minutes.
+    public static class Auth
+    {
+        public static int ThrottleSeconds(int fails)
+        {
+            if (fails < 5) return 0;
+            return (int)Math.Min(Math.Pow(2, fails - 4), 300);
+        }
+    }
+
+    // Journal de plantage : aucune donnee patient, uniquement le contexte
+    // technique (version, OS, exception, pile d'appels).
+    public static class CrashLog
+    {
+        public static void Install()
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += delegate(object s, System.Threading.ThreadExceptionEventArgs e)
+            {
+                Write(e.Exception);
+                ShowCrashDialog();
+            };
+            AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e)
+            {
+                Exception ex = e.ExceptionObject as Exception;
+                Write(ex != null ? ex : new Exception("Exception non identifiee"));
+            };
+        }
+
+        public static string LogDir { get { return Path.Combine(Boot.RootDir, "logs"); } }
+
+        public static string Write(Exception ex)
+        {
+            try
+            {
+                Directory.CreateDirectory(LogDir);
+                string path = Path.Combine(LogDir, "crash-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt");
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("ToothVibe journal technique - aucune donnee patient dans ce fichier");
+                sb.AppendLine("Date        : " + DateTime.Now.ToString("o"));
+                sb.AppendLine("Version     : " + AppVersion.Current);
+                sb.AppendLine("OS          : " + Environment.OSVersion.VersionString);
+                sb.AppendLine("64 bits     : " + Environment.Is64BitProcess);
+                sb.AppendLine("Machine     : " + Environment.MachineName);
+                sb.AppendLine();
+                Exception cur = ex;
+                int depth = 0;
+                while (cur != null && depth < 8)
+                {
+                    sb.AppendLine("[" + depth + "] " + cur.GetType().Name + " : " + cur.Message);
+                    if (cur.StackTrace != null) sb.AppendLine(cur.StackTrace);
+                    sb.AppendLine();
+                    cur = cur.InnerException;
+                    depth++;
+                }
+                File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
+                return path;
+            }
+            catch { return null; }
+        }
+
+        private static void ShowCrashDialog()
+        {
+            try
+            {
+                DialogResult r = MessageBox.Show(
+                    "Une erreur inattendue est survenue.\n" +
+                    "Un journal technique (sans aucune donnee patient) a ete enregistre.\n\n" +
+                    "Souhaitez-vous l'envoyer au support ?",
+                    "ToothVibe", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (r == DialogResult.Yes) SendToSupport(null);
+            }
+            catch { }
+        }
+
+        // Ouvre un e-mail pre-rempli avec le journal attache (Outlook) et
+        // copie le chemin du journal dans le presse-papiers.
+        public static void SendToSupport(IWin32Window owner)
+        {
+            string log = LatestLog();
+            string mail = Store.Data.Settings.SupportEmail;
+            if (string.IsNullOrEmpty(mail)) mail = "support@toothvibe.example";
+            if (log == null)
+            {
+                MessageBox.Show(owner, "Aucun journal de plantage n'est present.",
+                    "ToothVibe", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            try { Clipboard.SetText(log); } catch { }
+            string body = Uri.EscapeDataString(
+                "Bonjour,\n\nToothVibe a rencontre un probleme.\n" +
+                "Le journal technique (sans donnee patient) est attache ou se trouve ici :\n" + log +
+                "\n\nDecrivez ce que vous faisiez :\n");
+            string subject = Uri.EscapeDataString("ToothVibe " + AppVersion.Current + " - rapport de plantage");
+            string mailto = "mailto:" + mail + "?subject=" + subject + "&body=" + body + "&attach=" + Uri.EscapeDataString(log);
+            try
+            {
+                Process.Start(mailto);
+            }
+            catch
+            {
+                MessageBox.Show(owner,
+                    "Impossible d'ouvrir votre messagerie automatiquement.\n" +
+                    "Le chemin du journal a ete copie :\n" + log,
+                    "ToothVibe", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
+        public static string LatestLog()
+        {
+            try
+            {
+                if (!Directory.Exists(LogDir)) return null;
+                string[] files = Directory.GetFiles(LogDir, "crash-*.txt");
+                if (files.Length == 0) return null;
+                Array.Sort(files);
+                return files[files.Length - 1];
+            }
+            catch { return null; }
+        }
+    }
+}

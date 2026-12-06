@@ -1,59 +1,90 @@
-# ToothVibe — Conformite RGPD (documentation)
+# ToothVibe — Conformité RGPD (documentation)
 
 ## Principes retenus
 
-**Minimisation et localite.** Toutes les donnees (dossiers patients, fichiers,
-parametres) restent sur l'ordinateur du cabinet, dans
-`%APPDATA%\ToothVibe\` (fichier `data.json` + dossier `files\`).
+**Minimisation et localité.** Toutes les données (dossiers patients, devis,
+stock, images, scans, journaux, paramètres) restent sur l'ordinateur du cabinet
+ou sur le dossier réseau configuré (NAS), dans `%APPDATA%\ToothVibe\` par défaut.
 Aucun envoi vers un serveur n'a lieu, sauf usage explicite du conseiller IA
-(voir plus bas) et uniquement apres consentement du patient.
+(voir plus bas), uniquement après accord de l'utilisateur et pseudonymisation.
 
-**Base legale.** Le traitement des donnees de sante dans le cadre du suivi des
-patients releve de l'obligation legale du praticien (dossier patient) ; chaque
-usage optionnel (IA) est gate par un consentement **specifique et revocable**
-par patient (onglet Consentements du dossier).
+**Base légale.** Le traitement des données de santé dans le cadre du suivi des
+patients relève de l'obligation légale du praticien (dossier patient) ; chaque
+usage optionnel (IA) est conditionné par un consentement **spécifique et
+révocable** par patient (onglet Consentements du dossier).
 
-## Mesures techniques integrees
+## Mesures techniques intégrées
 
-1. **Comptes et roles** — trois roles : praticien, assistante, administrateur.
-   Mots de passe jamais stockes en clair : PBKDF2 (100 000 iterations, sel
-   aleatoire de 16 octets, SHA-256 via `Rfc2898DeriveBytes`). Comparaison en
-   temps constant.
-2. **Verrouillage automatique** — apres inactivite reglable (parametre cabinet),
-   l'application se verrouille et exige le mot de passe. Journalise.
-3. **Journal d'audit** — chaque evenement sensible (creation/suppression de
-   dossier, export, effacement, connexion/deconnexion, verrouillage, envoi IA,
-   mouvements de stock) est enregistre avec horodatage ISO et auteur.
-4. **Droit d'acces / portabilite** — export d'un dossier patient complet en
-   JSON (donnees + fichiers) depuis l'onglet correspondant.
-5. **Droit a l'oubli (art. 17)** — effacement **definitif** du dossier,
-   doublement confirme par la saisie exacte du nom du patient ; les fichiers
-   attaches sont detruits, l'evenement (et son horodatage) reste seul dans le
-   journal.
-6. **Pseudonymisation IA** — avant tout envoi au conseiller IA, le contexte est
-   passe dans `Pseudonymizer` : noms, prenoms, date de naissance, numero de
-   dossier, telephone, email, adresse sont remplaces par des jetons
-   (`[PATIENT_A]`, `[DN_A]`, `[TEL_A]`...). Le patient doit avoir consenti
-   explicitement au partage avec un service d'IA (case dediee, enregistree
-   dans l'onglet Consentements). L'utilisateur voit **exactement** la requete
-   envoyee avant confirmation, et peut refuser.
+1. **Chiffrement au repos intégral** — le conteneur `data.tvdb`, chaque fichier
+   importé (`files\`, radios, scans, documents) et tous les secrets (clé IA,
+   accès fournisseurs) sont chiffrés en **AES-256-CBC + HMAC-SHA256**
+   (encrypt-then-MAC) : toute altération est détectée avant déchiffrement.
+   La clé maîtresse aléatoire est protégée par **Windows DPAPI (CurrentUser)**
+   et par une **phrase de récupération admin** (PBKDF2-HMAC-SHA256,
+   310 000 itérations, sel de 16 octets), affichée une seule fois à
+   l'installation. Les écritures sont atomiques avec repli automatique sur le
+   dernier instantané sain.
+2. **Comptes et rôles** — praticien, assistante, administrateur. Les droits
+   sont vérifiés **dans la couche d'accès aux données** (pas seulement des menus
+   grisés). Mots de passe jamais stockés en clair : PBKDF2-HMAC-SHA256,
+   310 000 itérations, sel aléatoire de 16 octets, comparaison en temps
+   constant ; les anciens hashs sont mis à niveau silencieusement au login.
+3. **Verrouillage plein écran** — bouton cadenas, F12, inactivité réglable et
+   verrouillage de session Windows. Le voile masque tout contenu patient ;
+   seul le mot de passe le lève (Fermer / Échap / Alt+F4 ne déverrouillent
+   jamais). Après 5 échecs : délai croissant (2 s, 4 s, 8 s... plafond 5 min),
+   consigné au journal.
+4. **Journal d'audit chaîné** — chaque événement sensible (création,
+   modification, suppression, export, effacement, connexion, verrouillage,
+   envoi IA, mouvements de stock, installation de licence) est enregistré avec
+   horodatage, auteur et **hachage de l'entrée précédente** : toute
+   falsification ou suppression est détectable (vérification d'intégrité dans
+   Paramètres > RGPD).
+5. **Droit d'accès / portabilité (art. 15, 20)** — export d'un dossier complet
+   depuis la fiche patient : archive ZIP contenant un **résumé PDF**, les
+   **données JSON** et les **fichiers d'origine** non chiffrés.
+6. **Droit à l'oubli (art. 17)** — effacement **définitif** du dossier, doublement
+   confirmé par la saisie exacte du nom du patient : identité, odontogramme,
+   actes, devis, consentements, images, documents et historique IA sont
+   détruits de façon sécurisée (écrasement puis suppression, métadonnées
+   incluses) ; un balayage de contrôle garantit **zéro fichier orphelin** ;
+   il ne reste qu'une entrée **anonymisée** dans le journal d'audit.
+7. **Durée de conservation** — réglable (Paramètres > RGPD) ; le registre des
+   traitements et l'écran de vérification d'intégrité sont dans le même onglet.
+8. **Pseudonymisation IA** — avant tout envoi au conseiller IA, le contexte est
+   passé dans `Pseudonymizer` : noms, prénoms, date de naissance, numéro de
+   dossier, téléphone, e-mail, adresse et **numéro de sécurité sociale (NIR)**
+   sont remplacés par des jetons (`[PATIENT_A]`, `[DN_A]`, `[TEL_A]`,
+   `[NIR_A]`...). L'utilisateur voit **exactement** la requête envoyée avant
+   confirmation et peut refuser.
 
 ## Conseiller IA — garde-fous
 
-- Desactive par defaut ; URL et cle configurees par l'administrateur.
-- Le prompt systeme interdit formellement au modele d'etablir un diagnostic,
-  de detecter une pathologie sur une image, ou de prescrire.
-- **Aucune image n'est jamais envoyee.** Seul du texte pseudonymise part.
-- Chaque envoi est journalise (auteur, patient, horodatage) et le brouillon
-  recu porte un avertissement permanent : "relire et modifier avant usage".
+- Désactivé par défaut ; endpoint, modèle et clé configurés par
+  l'administrateur (compatible OpenAI / Mistral).
+- Le prompt système interdit formellement au modèle d'établir un diagnostic,
+  de détecter une pathologie sur une image, ou de prescrire. **Aucune image
+  n'est jamais envoyée** ; seul du texte pseudonymisé part.
+- Chaque envoi exige un accord explicite et est journalisé (auteur, dossier
+  pseudonymisé, horodatage) ; le brouillon reçu porte un avertissement
+  permanent : « relire et modifier avant usage ».
 
-## Ce que cette edition ne couvre pas
+## Sauvegardes et pérennité
 
-- Le dossier `files\` et `data.json` ne sont **pas chiffres** : la
-  confidentialite au repos depend du chiffrement du disque (BitLocker/
-  chiffrement professionnel du poste), a activer au niveau du systeme.
-- Pas de journalisation d'acces OS (anti-intrusion) : la Journalisation
-  integre couvre les actions applicatives.
-- Les sauvegardes sont de la responsabilite du cabinet (voir README) ;
-  ToothVibe affiche le chemin des donnees mais ne fait pas de sauvegarde
-  automatique dans cette edition.
+- Sauvegardes **chiffrées** automatiques (quotidienne + à la fermeture si
+  activée), rotation 7 quotidiennes / 4 hebdomadaires / 12 mensuelles, vers un
+  dossier local ou réseau au choix du cabinet.
+- Restauration d'un clic : l'intégrité de l'archive est vérifiée avant tout
+  remplacement et un instantané de sécurité de l'état actuel est pris.
+- Sur NAS, verrou mono-écrivain : un seul poste écrit, les autres consultent ;
+  coupure réseau = lecture seule, jamais de perte ni de conflit d'écriture.
+
+## Ce que ToothVibe ne couvre pas
+
+- La sécurité physique du poste (verrouillage du bureau, BitLocker sur le
+  disque système) et les accès au NAS restent sous la responsabilité du
+  cabinet ; ToothVibe chiffre ses propres fichiers mais pas le disque entier.
+- La Journalisation couvre les actions applicatives, pas les événements
+  système d'exploitation.
+- L'éditeur ne voit jamais vos données : aucune télémétrie n'est envoyée
+  (la vérification de mise à jour facultative ne transmet que la version).

@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace ToothVibe
 {
@@ -27,16 +28,24 @@ namespace ToothVibe
                     {
                         if (ext == ".dcm" || ext == ".dicom")
                         {
-                            DicomImage img = DicomFile.Parse(path);
-                            using (Bitmap bmp = DicomFile.ToBitmap(img))
+                            // le fichier DICOM d'origine est conserve tel quel
+                            // (chiffre dans le coffre). Si le format est
+                            // lisible par ToothVibe, il s'affichera avec
+                            // fenetrage ; sinon message clair.
+                            PFile f = Store.SaveFile(p.Id, "imaging", name, path, null);
+                            f.Modality = "autre";
+                            try
                             {
-                                string tmp = Path.Combine(Path.GetTempPath(), "tv_dcm_" + Guid.NewGuid().ToString("N") + ".png");
-                                bmp.Save(tmp, System.Drawing.Imaging.ImageFormat.Png);
-                                PFile f = Store.SaveFile(p.Id, "imaging", Path.GetFileNameWithoutExtension(name) + ".png", tmp, null);
-                                f.Modality = "autre";
-                                Store.UpdateFile(f, p.Id);
-                                try { File.Delete(tmp); } catch { }
+                                DicomImage test = DicomFile.ParseBytes(File.ReadAllBytes(path));
+                                if (test != null) f.Modality = "autre";
                             }
+                            catch (Exception dex)
+                            {
+                                errors.Add(name + " : DICOM non affichable (" + dex.Message + "). Le fichier d'origine est tout de meme conserve et chiffre ; exportez un JPG/PNG depuis votre logiciel d'imagerie pour l'afficher.");
+                                Store.UpdateFile(f, p.Id);
+                                continue;
+                            }
+                            Store.UpdateFile(f, p.Id);
                         }
                         else if (ext == ".jpg" || ext == ".jpeg" || ext == ".png")
                         {
@@ -47,7 +56,7 @@ namespace ToothVibe
                         }
                         else
                         {
-                            errors.Add(name + " : format non accepte en imagerie (DICOM non compresse, JPG, PNG).");
+                            errors.Add(name + " : format non accepte en imagerie (DICOM, JPG, PNG).");
                             continue;
                         }
                         imported++;
@@ -232,7 +241,9 @@ namespace ToothVibe
         private int _navHover = -1;
         private ActivityFilter _filter = new ActivityFilter();
         private Timer _lockTimer = new Timer();
+        private LockOverlay _overlay;
         public PatientsPage CurrentPatientsPage;
+        private Panel _licenseBanner;
 
         public MainForm()
         {
@@ -279,6 +290,7 @@ namespace ToothVibe
             tt.SetToolTip(_userBox, "Cliquer pour verrouiller la session (raccourci : touche L)");
 
             RebuildNav();
+            BuildLicenseBanner();
             NavTo("patients");
 
             Application.AddMessageFilter(_filter);
@@ -292,13 +304,29 @@ namespace ToothVibe
             };
             _lockTimer.Start();
 
+            // verrouillage quand la session Windows se verrouille (Win+L)
+            SystemEvents.SessionSwitch += delegate(object s, SessionSwitchEventArgs e)
+            {
+                if (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.SessionLogoff)
+                {
+                    if (IsHandleCreated) BeginInvoke((Action)delegate { LockNow(true); });
+                }
+            };
+
             KeyPreview = true;
             KeyDown += GlobalKeys;
 
-            FormClosing += delegate
+            FormClosing += delegate(object s, FormClosingEventArgs e)
             {
+                if (_overlay != null && !_overlay.AllowCloseSession)
+                {
+                    e.Cancel = true;   // Alt+F4 / croix ne ferment pas une session verrouillee
+                    return;
+                }
                 Store.Save();
             };
+
+            Shown += delegate { BackupEngine.MaybeDaily(); };
         }
 
         private void GlobalKeys(object sender, KeyEventArgs e)
@@ -328,18 +356,68 @@ namespace ToothVibe
         public void LockNow(bool auto)
         {
             if (Store.CurrentUser == null) return;
+            if (_overlay != null) return;
             Store.Audit("auth.lock", "user", Store.CurrentUser.Id, auto ? "Verrouillage automatique (inactivite)" : "Verrouillage manuel");
             Store.Save();
-            using (LockForm lf = new LockForm(Store.CurrentUser.DisplayName))
+            _overlay = new LockOverlay(this);
+            _overlay.Unlocked += delegate
             {
-                DialogResult r = lf.ShowDialog(this);
-                if (r == DialogResult.Abort)
-                {
-                    Close();
-                }
+                LockOverlay done = _overlay;
+                _overlay = null;
+                Controls.Remove(done);
+                done.Dispose();
+                Store.Audit("auth.unlock", "user", Store.CurrentUser.Id, "Session deverrouillee");
+                Store.Save();
+            };
+            Controls.Add(_overlay);
+            _overlay.BringToFront();
+            _overlay.Focus();
+            ActiveControl = _overlay;
+        }
+
+        // Bandeau d'etat de licence (essai, courtoisie, lecture seule).
+        private void BuildLicenseBanner()
+        {
+            if (LicenseState.Mode == "licensed")
+            {
+                DateTime exp;
+                bool soon = DateTime.TryParse(LicenseState.Current.Expiry, out exp) && (exp - DateTime.Now.Date).TotalDays <= 30;
+                if (!soon) return;
             }
-            Store.Audit("auth.unlock", "user", Store.CurrentUser.Id, "Session deverrouillee");
-            Store.Save();
+            _licenseBanner = new Panel();
+            _licenseBanner.Dock = DockStyle.Top;
+            _licenseBanner.Height = 38;
+            bool danger = LicenseState.ReadOnly;
+            bool warn = LicenseState.Mode != "licensed";
+            _licenseBanner.BackColor = danger ? Theme.DangerBg : (warn ? Color.FromArgb(254, 249, 231) : Theme.PrimaryLight);
+            _licenseBanner.Padding = new Padding(14, 8, 14, 8);
+
+            Label txt = Ui.Caption(LicenseState.StatusText(), false, 9.5f);
+            txt.ForeColor = danger ? Theme.Danger : (warn ? Color.FromArgb(146, 64, 14) : Theme.Primary);
+            txt.Dock = DockStyle.Fill;
+            txt.TextAlign = ContentAlignment.MiddleLeft;
+            _licenseBanner.Controls.Add(txt);
+
+            FlatButton act = FlatButton.SecondaryBtn("Licence et support");
+            act.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+            act.Height = 24;
+            act.Width = 150;
+            _licenseBanner.Resize += delegate { act.Location = new Point(_licenseBanner.Width - act.Width - 12, 7); };
+            act.Click += delegate
+            {
+                if (Store.IsAdmin()) NavTo("settings");
+                else
+                {
+                    using (AboutDialog d = new AboutDialog()) d.ShowDialog(this);
+                }
+            };
+            _licenseBanner.Controls.Add(act);
+            Controls.Add(_licenseBanner);
+            // ordre de docking (inverse de l'ordre d'ajout) :
+            // bandeau (Top) puis barre laterale (Left) puis contenu (Fill)
+            Controls.SetChildIndex(_licenseBanner, 2);
+            Controls.SetChildIndex(_sidebar, 1);
+            Controls.SetChildIndex(_content, 0);
         }
 
         public void RebuildNav()
@@ -350,7 +428,11 @@ namespace ToothVibe
             _navItems.Add(new NavItem("suppliers", "Fournisseurs", "truck"));
             _navItems.Add(new NavItem("quotes", "Devis", "quote"));
             _navItems.Add(new NavItem("help", "Aide", "help"));
-            if (Store.IsAdmin()) _navItems.Add(new NavItem("settings", "Parametres", "gear"));
+            if (Store.IsAdmin())
+            {
+                _navItems.Add(new NavItem("rgpd", "Registre RGPD", "check"));
+                _navItems.Add(new NavItem("settings", "Parametres", "gear"));
+            }
             _sidebar.Invalidate();
         }
 
@@ -430,6 +512,16 @@ namespace ToothVibe
             {
                 _content.Controls.Add(new HelpPage());
             }
+            else if (key == "rgpd")
+            {
+                if (!Store.IsAdmin())
+                {
+                    Ui.Error(this, "Le registre RGPD est reserve au role administrateur.");
+                    NavTo("patients");
+                    return;
+                }
+                _content.Controls.Add(new RgpdPage());
+            }
             else if (key == "settings")
             {
                 if (!Store.IsAdmin())
@@ -507,15 +599,16 @@ namespace ToothVibe
             faqBox.Font = new Font("Segoe UI", 9.5f);
             faqBox.Text =
                 "Ou sont mes donnees ?\r\n" +
-                "Sur votre ordinateur uniquement, dans le dossier :\r\n" +
+                "Sur votre ordinateur uniquement, CHIFFREES (AES-256), dans le dossier :\r\n" +
                 Store.DataDir + "\r\n" +
-                "Faites regulierement une copie de ce dossier sur une cle USB ou votre NAS.\r\n\r\n" +
+                "Une phrase de recuperation (donnee lors de l'installation) permet de les rouvrir sur un autre poste.\r\n\r\n" +
                 "Comment sauvegarder ?\r\n" +
-                "Fermez ToothVibe, copiez le dossier de donnees, c'est tout.\r\n" +
-                "Conservez la sauvegarde hors de la machine principale.\r\n\r\n" +
+                "ToothVibe cree automatiquement une sauvegarde chiffree quotidienne et a la fermeture,\r\n" +
+                "avec une rotation de 7 jours / 4 semaines / 12 mois. Verifiez dans Parametres que le dossier\r\n" +
+                "de sauvegarde est un disque distinct (externe ou NAS).\r\n\r\n" +
                 "Raccourcis utiles :\r\n" +
                 "Ctrl+K : recherche patient   -   L : verrouiller   -   Echap : fermer une visionneuse\r\n\r\n" +
-                "Import imagerie : DICOM non compresse, JPG, PNG.\r\n" +
+                "Import imagerie : DICOM (le fichier d'origine est conserve), JPG, PNG.\r\n" +
                 "Import scans 3D : STL, PLY, OBJ (exports 3Shape, Medit, iTero).\r\n" +
                 "Les formats proprietaires fermes (.3ox, etc.) ne sont pas supportes.\r\n\r\n" +
                 "Le conseiller IA ne pose jamais de diagnostic et n'analyse aucune image.\r\n" +
@@ -529,17 +622,30 @@ namespace ToothVibe
 
             // carte contact (ordre inverse : dernier ajoute en haut)
             Panel actions = new Panel();
-            actions.Size = new Size(440, 240);
+            actions.Size = new Size(440, 330);
             actions.Location = new Point(580, 0);
             actions.BackColor = Theme.Panel;
             actions.Padding = new Padding(18);
             cards.Controls.Add(actions);
 
-            Label note = Ui.Muted("L'e-mail au support n'attache jamais de fichier patient. L'assistant d'aide logiciel n'inclut pas le dossier ouvert ; il faut l'autoriser explicitement, et les donnees sont pseudonymisees.");
+            Label note = Ui.Muted("L'e-mail au support n'attache jamais de donnee patient : le journal technique ne contient que des informations logicielles.");
             note.Dock = DockStyle.Top;
-            note.Height = 70;
+            note.Height = 44;
             note.Padding = new Padding(0, 8, 0, 0);
             actions.Controls.Add(note);
+
+            FlatButton about = FlatButton.SecondaryBtn("A propos de ToothVibe (version, licence)");
+            about.Dock = DockStyle.Top;
+            about.Click += delegate
+            {
+                using (AboutDialog d = new AboutDialog()) d.ShowDialog(FindForm());
+            };
+            actions.Controls.Add(about);
+
+            FlatButton crash = FlatButton.SecondaryBtn("Envoyer le journal technique au support");
+            crash.Dock = DockStyle.Top;
+            crash.Click += delegate { CrashLog.SendToSupport(FindForm()); };
+            actions.Controls.Add(crash);
 
             FlatButton aiHelp = FlatButton.SecondaryBtn("Assistant d'aide logiciel (IA)");
             aiHelp.Dock = DockStyle.Top;
@@ -568,6 +674,67 @@ namespace ToothVibe
             actTitle.Dock = DockStyle.Top;
             actTitle.Padding = new Padding(0, 0, 0, 8);
             actions.Controls.Add(actTitle);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // A propos : version, licence, mentions legales et tierces parties.
+    // ------------------------------------------------------------------
+    public class AboutDialog : Form
+    {
+        public AboutDialog()
+        {
+            Text = "A propos de ToothVibe";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            MaximizeBox = false; MinimizeBox = false;
+            ClientSize = new Size(520, 430);
+            Font = new Font("Segoe UI", 9.5f);
+            BackColor = Theme.Bg;
+
+            Panel head = new Panel();
+            head.Dock = DockStyle.Top;
+            head.Height = 64;
+            head.BackColor = Theme.Primary;
+            head.Paint += delegate(object s, PaintEventArgs e)
+            {
+                Icons.Paint(e.Graphics, "tooth", new Rectangle(16, 16, 30, 30), Color.White);
+                TextRenderer.DrawText(e.Graphics, "ToothVibe " + AppVersion.Current, new Font("Segoe UI", 14f, FontStyle.Bold), new Rectangle(56, 12, 420, 34), Color.White);
+                TextRenderer.DrawText(e.Graphics, "Logiciel de cabinet dentaire - edition locale chiffree", new Font("Segoe UI", 9f), new Rectangle(56, 40, 440, 22), Color.FromArgb(197, 225, 235));
+            };
+            Controls.Add(head);
+
+            TextBox body = new TextBox();
+            body.Multiline = true;
+            body.ReadOnly = true;
+            body.ScrollBars = ScrollBars.Vertical;
+            body.BorderStyle = BorderStyle.None;
+            body.Dock = DockStyle.Fill;
+            body.BackColor = Theme.Bg;
+            body.Font = new Font("Segoe UI", 9.5f);
+            body.Text =
+                "Version : " + AppVersion.Current + " (application autonome, donnees chiffrees AES-256)\r\n" +
+                "Licence logicielle : " + LicenseState.StatusText() + "\r\n" +
+                (LicenseState.Current != null ? "Licence accordee a : " + LicenseState.Current.Cabinet + " (plan " + LicenseState.Current.Plan + ")\r\n" : "") +
+                "\r\n" +
+                "Licence du code source : GNU AGPL-3.0 (fichier LICENSE fourni avec le logiciel).\r\n" +
+                "Le code source complet est joignable sur demande - c'est votre garantie d'absence de fonctions cachees.\r\n" +
+                "\r\n" +
+                "Tierces parties :\r\n" +
+                "- Microsoft .NET Framework 4.x (bibliotheques systeme, redistribue avec Windows)\r\n" +
+                "- Police Segoe UI (typographie de l'interface, fournie avec Windows)\r\n" +
+                "- Aucune autre bibliotheque, aucun service en ligne obligatoire, aucun traceur.\r\n" +
+                "\r\n" +
+                "Le conseiller IA (facultatif) necessite une connexion vers le fournisseur configure par l'administrateur. Les envois sont pseudonymises et journalises.\r\n" +
+                "\r\n" +
+                "Support : voir la page Aide de l'application.";
+            Controls.Add(body);
+            body.BringToFront();
+
+            FlowLayoutRow row = new FlowLayoutRow(this);
+            FlatButton close = FlatButton.PrimaryBtn("Fermer");
+            close.Click += delegate { Close(); };
+            row.Controls.Add(close);
         }
     }
 }

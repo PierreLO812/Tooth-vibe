@@ -26,8 +26,14 @@ namespace ToothVibe
         public string AiBaseUrl = "https://api.mistral.ai/v1";
         public string AiModel = "mistral-small-latest";
         public bool AiEnabled = false;
-        public string AiKey = "";
+        public string AiKey = "";               // chiffre avec la cle maitresse (Vault)
         public bool DemoLoaded = false;
+        public string BackupFolder = "";        // dossier de sauvegardes (local ou UNC), vide = dossier donnees/backups
+        public bool BackupOnExit = true;
+        public string LastDailyBackup = "";     // date ISO de la derniere sauvegarde quotidienne
+        public string UpdateManifestUrl = "";   // manifeste JSON HTTPS facultatif ; vide = verification desactivee
+        public int RetentionYears = 10;         // duree de conservation conseillee des dossiers (RGPD)
+        public string TrialStartedAt = "";      // date de debut d'essai (yyyy-MM-dd), chiffree dans le conteneur
     }
 
     public class User
@@ -53,6 +59,7 @@ namespace ToothVibe
         public string Email = "";
         public string Adresse = "";
         public string MedecinTraitant = "";
+        public string NumeroSecu = "";        // NIR (13 ou 15 chiffres), facultatif
         public string Notes = "";
         public string Allergies = "";
         public string Alertes = "";
@@ -190,6 +197,7 @@ namespace ToothVibe
         public string Telephone = "";
         public string SiteUrl = "";
         public string Notes = "";
+        public string VaultBlob = "";    // identifiants d'acces chiffres (JSON -> Vault.EncryptString)
         public bool Actif = true;
     }
 
@@ -207,6 +215,8 @@ namespace ToothVibe
         public double TotalHt = 0;
         public double TotalTva = 0;
         public double TotalTtc = 0;
+        public string Signatory = "";        // signataire (patient ou responsable legal)
+        public string SignatureAt = "";       // date ISO de la signature
         public string CreatedBy = "";
         public string CreatedAt = "";
         public string UpdatedAt = "";
@@ -228,6 +238,9 @@ namespace ToothVibe
     public class AuditEntry
     {
         public string Id = "";
+        public int Seq = 0;              // ordre d'insertion (chaine d'integrite)
+        public string PrevHash = "";     // empreinte de l'entree precedente
+        public string Hash = "";         // empreinte SHA-256 de cette entree
         public string UserId = "";
         public string UserName = "";
         public string Action = "";
@@ -383,6 +396,7 @@ namespace ToothVibe
             string telT = Token("TEL");
             string mailT = Token("EMAIL");
             string adrT = Token("ADRESSE");
+            string nirT = Token("NIR");
 
             // ordre : les chaines les plus longues d'abord
             ReplaceAll(ref text, (prenom + " " + nom).Trim(), nomT);
@@ -409,6 +423,16 @@ namespace ToothVibe
             }
             ReplaceAll(ref text, p.Email, mailT);
             ReplaceAll(ref text, p.Adresse, adrT);
+
+            // numero de securite sociale (NIR) : litteral + motifs generaux
+            string secu = (p.NumeroSecu ?? "").Replace(" ", "").Trim();
+            if (secu.Length >= 13)
+            {
+                ReplaceAll(ref text, secu, nirT);
+                ReplaceAll(ref text, (p.NumeroSecu ?? "").Trim(), nirT);
+            }
+            // motif NIR standard : 1|2 + aamm + dept(2) + commune(3) + ordre(3) [+ cle(2)]
+            text = Regex.Replace(text, @"\b[12]\d{2}(0[1-9]|1[0-2])(0[1-9]|[1-8]\d|9[0-5])\d{6}(\d{2})?\b", nirT);
             return text;
         }
     }

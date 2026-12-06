@@ -1,12 +1,30 @@
-# Build outputs and scratch
+# Cles privees - JAMAIS dans le depot (cle de signature de licences).
+toothvibe-license-private.xml
+*.private.xml
+
+# Sorties de compilation et fichiers temporaires
+dist/
+/ToothVibe.exe
+/ToothVibe.Tests.exe
 *.obj
 *.pdb
+*.tmp
 toothvibe_selftest.txt
-_probe.dll
-fixrsp.py
-fixrsp2.py
-mktests.py
+_probe*
+*.corrupt-*
+*.bak
+*.tvdb
+*.tvbak
+key.tvk
+writer.lock
+license.tvlic
+trial.stamp
+boot.cfg
 
-# Windows junk
+# Outils
+tools/Keygen.exe
+
+# Windows / editeur
 Thumbs.db
 desktop.ini
+*.swp

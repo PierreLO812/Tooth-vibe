@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace ToothVibe
 {
@@ -19,33 +22,177 @@ namespace ToothVibe
                     "ToothVibe", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
+
+            CrashLog.Install();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
+            Boot.Load();
+            Store.DataDir = Boot.DataFolder;
+
+            // Verrou mono-ecrivain (dossier local ou NAS) : si un autre
+            // poste ecrit, ce poste ouvre en lecture seule.
+            string lockReason;
+            if (!NasLock.Acquire(out lockReason))
+            {
+                Store.WritesBlocked = true;
+                Store.WritesBlockedReason = lockReason;
+                MessageBox.Show(
+                    "Le dossier de donnees est en cours d'utilisation par un autre poste (" + lockReason + ").\n\n" +
+                    "ToothVibe s'ouvre en LECTURE SEULE : vos donnees sont accessibles mais les modifications ne seront pas enregistrees.\n" +
+                    "Fermez ToothVibe sur l'autre poste, puis utilisez Parametres pour reprendre la main.",
+                    "ToothVibe - lecture seule", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+
+            // Coffre de cle : deverrouillage (DPAPI ou phrase de recuperation).
+            string freshPassphrase = null;
+            string keyPath = Vault.KeyPathFor(Store.DataDir);
+            if (File.Exists(keyPath))
+            {
+                if (!Vault.UnlockWithDpapi(Store.DataDir))
+                {
+                    if (!AskRecoveryPassphrase())
+                    {
+                        MessageBox.Show(
+                            "Le coffre de donnees ne peut pas etre ouvert sur ce compte Windows.\n" +
+                            "Utilisez la phrase de recuperation recue lors de l'installation, ou ouvrez ToothVibe depuis le compte Windows d'origine.",
+                            "ToothVibe", MessageBoxButtons.OK, MessageBoxIcon.Stop);
+                        return;
+                    }
+                }
+            }
+            else
+            {
+                freshPassphrase = Vault.CreateNew(Store.DataDir);
+            }
+
             Store.Load();
+            LicenseState.Evaluate();
+
+            if (LicenseState.ReadOnly)
+            {
+                DialogResult r = MessageBox.Show(
+                    "La periode d'essai est terminee et aucune licence valide n'est installee.\n\n" +
+                    "ToothVibe s'ouvre en LECTURE SEULE : vos donnees restent accessibles et exportables.\n" +
+                    "Pour ecrire a nouveau, installez une licence (Parametres > Licence et support).\n\n" +
+                    "Ouvrir quand meme ?",
+                    "ToothVibe - licence", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (r == DialogResult.No) return;
+            }
+            else if (LicenseState.Mode == "trial" || LicenseState.Mode == "grace")
+            {
+                MessageBox.Show(LicenseState.StatusText() + ".\n\n" +
+                    (LicenseState.Mode == "grace"
+                        ? "Pensez a renouveler votre licence (Parametres > Licence et support) pour conserver l'acces en ecriture."
+                        : "Toutes les fonctions sont accessibles pendant l'essai."),
+                    "ToothVibe - licence", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
 
             if (Store.Data.Users.Count == 0)
             {
-                using (WizardForm w = new WizardForm())
+                using (WizardForm w = new WizardForm(freshPassphrase))
                 {
                     if (w.ShowDialog() != DialogResult.OK) return;
                 }
+                LicenseState.Evaluate();
             }
 
-            while (true)
+            try
             {
-                using (LoginForm login = new LoginForm())
+                while (true)
                 {
-                    if (login.ShowDialog() != DialogResult.OK) return;
+                    using (LoginForm login = new LoginForm())
+                    {
+                        if (login.ShowDialog() != DialogResult.OK) return;
+                    }
+                    Application.Run(new MainForm());
+                    return;
                 }
-                Application.Run(new MainForm());
-                return;
+            }
+            finally
+            {
+                BackupEngine.OnExit();
+                NasLock.Release();
+                Store.CleanupTempFiles();
+            }
+        }
+
+        // Demande la phrase de recuperation quand le DPAPI local ne suffit pas
+        // (autre poste Windows, autre compte, restauration NAS).
+        private static bool AskRecoveryPassphrase()
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                using (RecoveryDialog d = new RecoveryDialog(attempt))
+                {
+                    if (d.ShowDialog() != DialogResult.OK) return false;
+                    if (Vault.UnlockWithPassphrase(Store.DataDir, d.Passphrase)) return true;
+                    if (attempt >= 4)
+                    {
+                        Thread.Sleep(1000 * Math.Min(attempt - 3, 5));
+                    }
+                }
             }
         }
     }
 
+    // Boite de saisie de la phrase de recuperation.
+    public class RecoveryDialog : Form
+    {
+        public string Passphrase = "";
+        private TextBox _input;
+
+        public RecoveryDialog(int attempt)
+        {
+            Text = "ToothVibe - phrase de recuperation";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterScreen;
+            MaximizeBox = false; MinimizeBox = false;
+            ClientSize = new Size(480, 210);
+            Font = new Font("Segoe UI", 9.5f);
+            BackColor = Theme.Bg;
+
+            Label hint = Ui.Muted(
+                "Ce poste Windows n'a pas encore ouvert le coffre de ces donnees.\n" +
+                "Saisissez la phrase de recuperation fournie lors de l'installation.");
+            hint.Dock = DockStyle.Top;
+            hint.Height = 40;
+            hint.Padding = new Padding(16, 12, 16, 0);
+            Controls.Add(hint);
+
+            Label l = Ui.Caption("Phrase de recuperation", false, 9);
+            l.ForeColor = Theme.Muted; l.Dock = DockStyle.Top; l.Padding = new Padding(16, 6, 16, 0);
+            Controls.Add(l);
+
+            _input = new TextBox();
+            _input.Dock = DockStyle.Top;
+            _input.Font = new Font("Segoe UI", 11f);
+            _input.UseSystemPasswordChar = true;
+            Controls.Add(_input);
+
+            FlowLayoutRow row = new FlowLayoutRow(this);
+            FlatButton ok = FlatButton.PrimaryBtn("Ouvrir le coffre");
+            ok.Click += delegate { Passphrase = _input.Text; DialogResult = DialogResult.OK; Close(); };
+            FlatButton quit = FlatButton.GhostBtn("Quitter");
+            quit.Click += delegate { DialogResult = DialogResult.Cancel; Close(); };
+            row.Controls.Add(ok);
+            row.Controls.Add(quit);
+            _input.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) ok.PerformClick(); };
+            if (attempt > 0)
+            {
+                Label err = Ui.Muted(attempt >= 5 ? "Phrase incorrecte. Tentatives rapprochees ralenties par securite." : "Phrase incorrecte.");
+                err.ForeColor = Theme.Danger;
+                err.Dock = DockStyle.Top;
+                err.Padding = new Padding(16, 2, 16, 0);
+                Controls.Add(err);
+            }
+            ActiveControl = _input;
+        }
+    }
+
     // ------------------------------------------------------------------
-    // Premier lancement : identite du cabinet puis compte administrateur.
+    // Premier lancement : identite du cabinet, compte administrateur,
+    // phrase de recuperation du coffre chiffre.
     // ------------------------------------------------------------------
     public class WizardForm : Form
     {
@@ -55,16 +202,18 @@ namespace ToothVibe
         private TextBox _rs, _siret, _mail, _tel, _name, _email, _pw1, _pw2;
         private Label _hint;
         private ComboBox _tva;
+        private string _passphrase;
 
-        public WizardForm()
+        public WizardForm(string recoveryPassphrase)
         {
+            _passphrase = recoveryPassphrase;
             Text = "ToothVibe - premiere utilisation";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = false;
-            ClientSize = new Size(560, 470);
+            ClientSize = new Size(560, 500);
             Font = new Font("Segoe UI", 9.5f);
-            BackColor = UiThemeBg();
+            BackColor = Theme.Bg;
 
             Panel header = new Panel();
             header.Dock = DockStyle.Top;
@@ -73,13 +222,10 @@ namespace ToothVibe
             header.Paint += delegate(object s, PaintEventArgs e)
             {
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using (SolidBrush b = new SolidBrush(Color.White))
-                {
-                    string title = "Bienvenue dans ToothVibe";
-                    string sub = "Configuration en 2 etapes - moins de 5 minutes. Vos donnees restent sur ce poste.";
-                    TextRenderer.DrawText(e.Graphics, title, new Font("Segoe UI", 16f, FontStyle.Bold), new Rectangle(20, 10, 520, 40), Color.White);
-                    TextRenderer.DrawText(e.Graphics, sub, new Font("Segoe UI", 9f), new Rectangle(20, 48, 520, 30), Color.FromArgb(197, 225, 235));
-                }
+                string title = "Bienvenue dans ToothVibe";
+                string sub = "Configuration en 3 etapes - moins de 5 minutes. Vos donnees restent sur ce poste, chiffrees.";
+                TextRenderer.DrawText(e.Graphics, title, new Font("Segoe UI", 16f, FontStyle.Bold), new Rectangle(20, 10, 520, 40), Color.White);
+                TextRenderer.DrawText(e.Graphics, sub, new Font("Segoe UI", 9f), new Rectangle(20, 48, 520, 30), Color.FromArgb(197, 225, 235));
             };
             Controls.Add(header);
 
@@ -101,13 +247,10 @@ namespace ToothVibe
             BuildStep0();
         }
 
-        private Color UiThemeBg() { return Theme.Bg; }
-
         private void BuildStep0()
         {
             _step = 0;
             _body.Controls.Clear();
-            // empilement : dernier ajoute = place en haut
             _hint = Ui.Muted("Les champs marques * sont obligatoires. Ces informations figureront sur vos devis.");
             _hint.Dock = DockStyle.Top;
             _body.Controls.Add(_hint);
@@ -140,7 +283,7 @@ namespace ToothVibe
 
             Label sep = new Label(); sep.Height = 12; sep.Dock = DockStyle.Top; _body.Controls.Add(sep);
 
-            Label title = Ui.Caption("Etape 1 sur 2 - Identite du cabinet", true, 12);
+            Label title = Ui.Caption("Etape 1 sur 3 - Identite du cabinet", true, 12);
             title.Dock = DockStyle.Top;
             _body.Controls.Add(title);
 
@@ -177,12 +320,81 @@ namespace ToothVibe
 
             Label sep = new Label(); sep.Height = 12; sep.Dock = DockStyle.Top; _body.Controls.Add(sep);
 
-            Label title = Ui.Caption("Etape 2 sur 2 - Compte administrateur", true, 12);
+            Label title = Ui.Caption("Etape 2 sur 3 - Compte administrateur", true, 12);
             title.Dock = DockStyle.Top;
             _body.Controls.Add(title);
 
-            _next.Text = "Terminer";
+            _next.Text = "Suivant";
             _name.Focus();
+        }
+
+        // Etape 3 : phrase de recuperation du coffre chiffre (montree une
+        // seule fois ; l'utilisateur confirme qu'il l'a enregistree).
+        private void BuildStep2()
+        {
+            _step = 2;
+            _body.Controls.Clear();
+            _next.Enabled = false;
+
+            Label title = Ui.Caption("Etape 3 sur 3 - Phrase de recuperation", true, 12);
+            title.Dock = DockStyle.Top;
+            _body.Controls.Add(title);
+
+            Label sep = new Label(); sep.Height = 10; sep.Dock = DockStyle.Top; _body.Controls.Add(sep);
+
+            Label intro = Ui.Muted(
+                "Vos donnees sont chiffrees (AES-256). Cette phrase permet de rouvrir le coffre si ce poste " +
+                "Windows est remplace ou si les donnees sont deplacees. Elle n'est montre qu'une seule fois.");
+            intro.Dock = DockStyle.Top;
+            intro.Height = 56;
+            _body.Controls.Add(intro);
+
+            TextBox phrase = new TextBox();
+            phrase.ReadOnly = true;
+            phrase.Dock = DockStyle.Top;
+            phrase.Font = new Font("Consolas", 12f);
+            phrase.Text = _passphrase;
+            phrase.BackColor = Theme.PrimaryLight;
+            phrase.Height = 34;
+            _body.Controls.Add(phrase);
+
+            FlowLayoutPanel btns = new FlowLayoutPanel();
+            btns.Dock = DockStyle.Top;
+            btns.Height = 40;
+            btns.FlowDirection = FlowDirection.RightToLeft;
+            FlatButton copy = FlatButton.SecondaryBtn("Copier la phrase");
+            copy.Click += delegate { try { Clipboard.SetText(_passphrase); Ui.Notify("Phrase copiee."); } catch { } };
+            btns.Controls.Add(copy);
+            FlatButton print = FlatButton.SecondaryBtn("Enregistrer dans un fichier...");
+            print.Click += delegate
+            {
+                using (SaveFileDialog d = new SaveFileDialog())
+                {
+                    d.Filter = "Fichier texte|*.txt";
+                    d.FileName = "ToothVibe-recuperation.txt";
+                    if (d.ShowDialog(this) == DialogResult.OK)
+                    {
+                        System.IO.File.WriteAllText(d.FileName,
+                            "ToothVibe - phrase de recuperation du coffre de donnees.\r\n\r\n" + _passphrase +
+                            "\r\n\r\nGardez ce document hors de l'ordinateur du cabinet (imprime dans un coffre, par exemple).\r\n" +
+                            "Sans elle, les donnees ne peuvent pas etre restaurees sur un autre poste.\r\n", Encoding.UTF8);
+                        Ui.Notify("Phrase enregistree.");
+                    }
+                }
+            };
+            btns.Controls.Add(print);
+            _body.Controls.Add(btns);
+
+            Label gap = new Label(); gap.Height = 10; gap.Dock = DockStyle.Top; _body.Controls.Add(gap);
+
+            CheckBox saved = new CheckBox();
+            saved.AutoSize = true;
+            saved.Text = "J'ai enregistre cette phrase en lieu sur (imprimee ou sauvegardee hors du poste)";
+            saved.CheckedChanged += delegate { _next.Enabled = saved.Checked; };
+            _body.Controls.Add(saved);
+            saved.BringToFront();
+
+            _next.Text = "Terminer";
         }
 
         private void AddField(TableLayoutPanel t, string label, Control input)
@@ -237,21 +449,39 @@ namespace ToothVibe
                 BuildStep1();
                 return;
             }
-            // etape finale
-            if (string.IsNullOrEmpty(_name.Text.Trim()) || string.IsNullOrEmpty(_email.Text.Trim()))
+            if (_step == 1)
             {
-                Ui.Error(this, "Le nom affiche et l'e-mail sont obligatoires.");
+                if (string.IsNullOrEmpty(_name.Text.Trim()) || string.IsNullOrEmpty(_email.Text.Trim()))
+                {
+                    Ui.Error(this, "Le nom affiche et l'e-mail sont obligatoires.");
+                    return;
+                }
+                string issue = Store.PasswordIssue(_pw1.Text);
+                if (issue != null) { Ui.Error(this, "Mot de passe trop faible : " + issue); return; }
+                if (_pw1.Text != _pw2.Text) { Ui.Error(this, "Les deux mots de passe ne sont pas identiques."); return; }
+                if (_passphrase != null)
+                {
+                    BuildStep2();
+                    return;
+                }
+                Finish();
                 return;
             }
-            string issue = Store.PasswordIssue(_pw1.Text);
-            if (issue != null) { Ui.Error(this, "Mot de passe trop faible : " + issue); return; }
-            if (_pw1.Text != _pw2.Text) { Ui.Error(this, "Les deux mots de passe ne sont pas identiques."); return; }
+            // etape 2 : confirmation faite
+            Finish();
+        }
+
+        private void Finish()
+        {
             try
             {
                 User admin = Store.CreateUser(_email.Text, _name.Text, "admin", _pw1.Text);
                 Store.Audit("install.wizard", "cabinet", "", "Installation terminee - cabinet " + Store.Data.Settings.RaisonSociale);
                 Store.Save();
-                Ui.Info(this, "Le cabinet est configure.\n\nLes donnees sont enregistrees dans :\n" + Store.DataDir + "\n\nPensez a sauvegarder ce dossier regulierement (cle USB ou NAS).");
+                BackupEngine.MaybeDaily();
+                Ui.Info(this, "Le cabinet est configure.\n\nLes donnees sont chiffrees et enregistrees dans :\n" + Store.DataDir +
+                    "\n\nDes sauvegardes chiffrees sont creees automatiquement dans :\n" + BackupEngine.TargetFolder() +
+                    "\n\nPensez a copier les sauvegardes sur un disque externe ou un NAS.");
                 DialogResult = DialogResult.OK;
                 Close();
             }
@@ -263,12 +493,13 @@ namespace ToothVibe
     }
 
     // ------------------------------------------------------------------
-    // Connexion.
+    // Connexion (avec mise a niveau transparente des anciens mots de passe).
     // ------------------------------------------------------------------
     public class LoginForm : Form
     {
         private ComboBox _users;
         private TextBox _pw;
+        private int _fails = 0;
 
         public LoginForm()
         {
@@ -276,7 +507,7 @@ namespace ToothVibe
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = false; MinimizeBox = false;
-            ClientSize = new Size(420, 330);
+            ClientSize = new Size(420, 340);
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Theme.Bg;
             AcceptButton = null;
@@ -288,7 +519,7 @@ namespace ToothVibe
             header.Paint += delegate(object s, PaintEventArgs e)
             {
                 TextRenderer.DrawText(e.Graphics, "ToothVibe", new Font("Segoe UI", 16f, FontStyle.Bold), new Rectangle(16, 8, 380, 36), Color.White);
-                TextRenderer.DrawText(e.Graphics, "Logiciel de cabinet dentaire - donnees locales", new Font("Segoe UI", 9f), new Rectangle(16, 42, 380, 24), Color.FromArgb(197, 225, 235));
+                TextRenderer.DrawText(e.Graphics, "Logiciel de cabinet dentaire - donnees locales chiffrees", new Font("Segoe UI", 9f), new Rectangle(16, 42, 380, 24), Color.FromArgb(197, 225, 235));
             };
             Controls.Add(header);
 
@@ -337,12 +568,25 @@ namespace ToothVibe
             if (users.Count == 0) return;
             int idx = Math.Max(0, _users.SelectedIndex);
             User u = users[idx];
-            if (!Store.CheckPassword(_pw.Text, u.PasswordHash))
+            string upgraded;
+            bool ok = Store.CheckPasswordUpgrade(_pw.Text, u.PasswordHash, out upgraded);
+            if (!ok)
             {
+                _fails++;
                 Ui.Error(this, "Mot de passe incorrect.");
+                if (_fails >= 5)
+                {
+                    try { Store.Audit("auth.fail", "user", u.Id, "Echec de connexion (" + _fails + " tentatives)"); Store.Save(); } catch { }
+                    Thread.Sleep(500 * Math.Min(_fails - 4, 6));
+                }
                 _pw.SelectAll();
                 _pw.Focus();
                 return;
+            }
+            if (upgraded != null)
+            {
+                u.PasswordHash = upgraded;    // mise a niveau transparente (SHA-1 -> PBKDF2-SHA256)
+                try { Store.Save(); } catch { }
             }
             Store.CurrentUser = u;
             u.LastLoginAt = Store.NowISO();
@@ -366,76 +610,156 @@ namespace ToothVibe
         }
     }
 
-    // Ecran de deverrouillage.
-    public class LockForm : Form
+    // ------------------------------------------------------------------
+    // Verrou plein ecran : couvre tout le contenu patient. Seul un mot de
+    // passe valide le fait disparaitre ; Echap, Alt+F4 et croix ne font
+    // rien. Anti force brute : delai exponentiel apres 5 echecs, journalise.
+    // ------------------------------------------------------------------
+    public class LockOverlay : Panel
     {
+        private MainForm _owner;
         private TextBox _pw;
         private Label _err;
+        private Label _count;
+        private FlatButton _unlock;
+        private int _fails = 0;
+        private int _delayLeft = 0;
+        private System.Windows.Forms.Timer _timer = new System.Windows.Forms.Timer();
 
-        public LockForm(string userName)
+        public bool AllowCloseSession;
+
+        public LockOverlay(MainForm owner)
         {
-            Text = "ToothVibe - session verrouillee";
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            StartPosition = FormStartPosition.CenterScreen;
-            MaximizeBox = false; MinimizeBox = false;
-            ShowInTaskbar = false;
-            ClientSize = new Size(400, 250);
-            Font = new Font("Segoe UI", 9.5f);
-            BackColor = Theme.Bg;
+            _owner = owner;
+            Dock = DockStyle.Fill;
+            BackColor = Color.FromArgb(15, 23, 42);
+            TabStop = true;
+
+            Panel card = new Panel();
+            card.Size = new Size(420, 320);
+            card.BackColor = Theme.Bg;
+            card.Anchor = AnchorStyles.None;
+            card.Padding = new Padding(24);
+            Controls.Add(card);
 
             IconBox ic = new IconBox("lock", 44, Theme.Primary);
-            ic.Left = 28; ic.Top = 28;
-            Controls.Add(ic);
+            ic.Left = 24; ic.Top = 24;
+            card.Controls.Add(ic);
 
             Label title = Ui.Caption("Session verrouillee", true, 14);
-            title.Left = 88; title.Top = 30; title.Width = 280;
-            Controls.Add(title);
+            title.Left = 80; title.Top = 26; title.Width = 320;
+            card.Controls.Add(title);
 
-            Label sub = Ui.Muted("Utilisateur : " + userName);
-            sub.Left = 88; sub.Top = 56; sub.Width = 280;
-            Controls.Add(sub);
+            Label sub = Ui.Muted("Utilisateur : " + (Store.CurrentUser != null ? Store.CurrentUser.DisplayName : ""));
+            sub.Left = 80; sub.Top = 52; sub.Width = 320;
+            card.Controls.Add(sub);
+
+            Label hidden = Ui.Muted("Tout le contenu patient est masque jusqu'au deverrouillage.");
+            hidden.Left = 24; hidden.Top = 84; hidden.Width = 372;
+            card.Controls.Add(hidden);
 
             Label l = Ui.Caption("Mot de passe", false, 9); l.ForeColor = Theme.Muted;
-            l.Left = 28; l.Top = 100; l.Width = 340;
-            Controls.Add(l);
-            _pw = Ui.Input(); _pw.UseSystemPasswordChar = true;
-            _pw.Left = 28; _pw.Top = 122; _pw.Width = 344;
-            Controls.Add(_pw);
-            _err = Ui.Muted("");
-            _err.ForeColor = Theme.Danger;
-            _err.Left = 28; _err.Top = 154; _err.Width = 340;
-            Controls.Add(_err);
+            l.Left = 24; l.Top = 130; l.Width = 372;
+            card.Controls.Add(l);
 
-            FlatButton ok = FlatButton.PrimaryBtn("Deverrouiller");
-            ok.Left = 196; ok.Top = 186; ok.Width = 176;
-            ok.Click += TryUnlock;
-            Controls.Add(ok);
+            _pw = new TextBox();
+            _pw.UseSystemPasswordChar = true;
+            _pw.Font = new Font("Segoe UI", 11f);
+            _pw.BorderStyle = BorderStyle.FixedSingle;
+            _pw.Left = 24; _pw.Top = 152; _pw.Width = 372;
+            card.Controls.Add(_pw);
+
+            _err = new Label(); _err.ForeColor = Theme.Danger; _err.AutoSize = true;
+            _err.Left = 24; _err.Top = 180; _err.Width = 372;
+            card.Controls.Add(_err);
+
+            _count = new Label(); _count.ForeColor = Theme.Muted; _count.AutoSize = true;
+            _count.Left = 24; _count.Top = 198; _count.Width = 372;
+            card.Controls.Add(_count);
+
+            _unlock = FlatButton.PrimaryBtn("Deverrouiller");
+            _unlock.Left = 220; _unlock.Top = 232; _unlock.Width = 176;
+            _unlock.Click += TryUnlock;
+            card.Controls.Add(_unlock);
+
             FlatButton quit = FlatButton.SecondaryBtn("Fermer la session");
-            quit.Left = 28; quit.Top = 186; quit.Width = 160;
-            quit.Click += delegate { DialogResult = DialogResult.Abort; Close(); };
-            Controls.Add(quit);
+            quit.Left = 24; quit.Top = 232; quit.Width = 176;
+            quit.Click += delegate
+            {
+                AllowCloseSession = true;
+                if (_owner != null) _owner.Close();
+            };
+            card.Controls.Add(quit);
+
+            Label legal = Ui.Muted("Verrouillage manuel : touche L. Verrouillage automatique apres inactivite ou verrouillage de la session Windows.");
+            legal.Dock = DockStyle.Bottom;
+            legal.Height = 30;
+            legal.Padding = new Padding(0, 10, 0, 0);
+            Controls.Add(legal);
+
+            _timer.Interval = 1000;
+            _timer.Tick += TickDelay;
             _pw.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) TryUnlock(null, null); };
+            _pw.Focus();
+        }
+
+        private void TickDelay(object sender, EventArgs e)
+        {
+            if (_delayLeft > 0)
+            {
+                _delayLeft--;
+                _count.Text = "Nouvelle tentative possible dans " + _delayLeft + " s.";
+                if (_delayLeft == 0)
+                {
+                    _count.Text = "";
+                    _unlock.Enabled = true;
+                    _pw.Focus();
+                }
+            }
         }
 
         private void TryUnlock(object sender, EventArgs e)
         {
-            if (Store.CurrentUser == null) { DialogResult = DialogResult.OK; Close(); return; }
-            if (Store.CheckPassword(_pw.Text, Store.CurrentUser.PasswordHash))
+            if (_delayLeft > 0) return;
+            User u = Store.CurrentUser;
+            if (u == null) { OnUnlocked(); return; }
+            string upgraded;
+            bool ok = Store.CheckPasswordUpgrade(_pw.Text, u.PasswordHash, out upgraded);
+            if (ok)
             {
-                DialogResult = DialogResult.OK;
-                Close();
+                if (upgraded != null) { u.PasswordHash = upgraded; try { Store.Save(); } catch { } }
+                OnUnlocked();
+                return;
             }
-            else
+            _fails++;
+            try
             {
-                _err.Text = "Mot de passe incorrect.";
-                _pw.SelectAll();
-                _pw.Focus();
+                Store.Audit("auth.lockfail", "user", u.Id, "Tentative de deverrouillage echouee (" + _fails + ")");
+                Store.Save();
             }
+            catch { }
+            if (_fails >= 5)
+            {
+                _delayLeft = Auth.ThrottleSeconds(_fails);
+                _unlock.Enabled = false;
+                _timer.Start();
+            }
+            _err.Text = "Mot de passe incorrect.";
+            _pw.SelectAll();
+            _pw.Focus();
+        }
+
+        public event Action Unlocked;
+
+        private void OnUnlocked()
+        {
+            if (Unlocked != null) Unlocked();
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (keyData == Keys.Escape) return true; // Echap ne ferme pas le verrouillage
+            if (keyData == Keys.Escape) return true;   // Echap ne fait rien
+            if (keyData == (Keys.Alt | Keys.F4)) return true; // Alt+F4 ne fait rien
             return base.ProcessCmdKey(ref msg, keyData);
         }
     }

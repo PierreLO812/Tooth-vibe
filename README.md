@@ -1,99 +1,149 @@
 # ToothVibe
 
-**Logiciel de gestion pour cabinet dentaire — simple, leger, installe en un double-clic.**
+**Logiciel de gestion pour cabinet dentaire — simple, léger, chiffré, installé en un double-clic.**
 
 ToothVibe est un logiciel Windows autonome pour praticiens dentistes : dossiers patients,
-schema dentaire interactif (numeration FDI), imagerie 2D, scans 3D, gestion du stock,
-devis, et un conseiller IA integre pour vous aider a rediger (jamais pour diagnostiquer).
+schéma dentaire interactif (numérotation FDI), imagerie 2D et DICOM, scans 3D, gestion du
+stock, devis, conseiller IA optionnel — et **toutes les données chiffrées sur le disque**
+(AES-256). Aucune dépendance externe : un seul exécutable d'environ 330 Ko.
 
 ---
 
-## Installation (30 secondes)
+## Installation
 
-1. Recuperer le fichier **`ToothVibe.exe`** (dans ce depot, ou reconstruit avec `build.bat`).
-2. Le copier ou vous voulez (Bureau, `C:\ToothVibe`...).
-3. **Double-cliquer dessus.** C'est tout.
+**Version portable (30 secondes)**
 
-Aucune installation, aucun compte en ligne, aucun serveur : ToothVibe fonctionne
-entierement sur votre ordinateur et vos donnees restent chez vous.
+1. Récupérez `dist\ToothVibe.exe` (ou reconstruisez-le avec `build.cmd`).
+2. Copiez-le où vous voulez (Bureau, `C:\ToothVibe`...).
+3. Double-cliquez. C'est tout.
 
-> **Si votre antivirus affiche une alerte** au premier lancement : ToothVibe est un
-> logiciel neuf non encore "signe" (la signature numerique coute cher et n'est pas
-> obligatoire). Cliquez sur **Autoriser / Restaurer**. Le fichier present dans ce depot
-> est compile a partir du code source visible ici meme — vous pouvez tout verifier.
+**Version installateur (recommandée en cabinet)**
 
-Au premier lancement, l'assistant vous demande :
-- le **nom du cabinet**, l'adresse, le telephone (imprimes sur les devis) ;
-- la creation du **compte administrateur** (mot de passe de 10 caracteres minimum) ;
-- le **temps d'inactivite** avant verrouillage automatique de l'ecran.
+Ouvrez `installer\ToothVibe.iss` dans [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+et cliquez sur Compiler : vous obtenez `ToothVibe-Setup.exe` (raccourcis menu Démarrer +
+bureau, désinstallation qui **ne supprime jamais vos données**).
 
-Vous pouvez ensuite creer des comptes **praticien**, **assistante** et **administrateur**
-dans Parametres > Utilisateurs.
+> **SmartScreen / antivirus** : au premier lancement, Windows peut afficher
+> « Windows a protégé votre ordinateur » pour un programme neuf non signé.
+> Cliquez sur **Informations complémentaires** puis **Exécuter quand même**.
+> Un certificat de signature (option `TV_SIGN_CERT` dans `build.cmd`) supprime
+> cette alerte.
 
-## Ou sont mes donnees ? (important)
+## Premier lancement : l'assistant
 
-Tout est stocke dans un seul dossier, en clair sur votre machine :
+Au tout premier démarrage, un assistant vous guide :
+
+1. **Nom du cabinet**, adresse, téléphone (imprimés sur les devis) ;
+2. **Phrase de récupération** : une suite de mots affichée **une seule fois**.
+   Recopiez-la sur papier et rangez-la sous clé — elle permet de rouvrir les
+   données chiffrées sur un nouvel ordinateur ou une autre session Windows.
+   Sans elle et sans le compte Windows d'origine, les données sont indéchiffrables ;
+3. **Compte administrateur** : votre nom et un mot de passe (12 caractères
+   minimum, au moins un chiffre).
+
+Vous créez ensuite des comptes **praticien**, **assistante** et **administrateur**
+dans Paramètres > Utilisateurs : chaque rôle a des droits distincts, vérifiés
+au niveau des données (pas seulement des menus grisés).
+
+## Où sont mes données ? (chiffrées)
 
 ```
-C:\Users\<votre-nom>\AppData\Roaming\ToothVibe\
-    data.json    <- toutes les donnees du cabinet
-    files\       <- les fichiers importes (radios, scans, documents)
+%APPDATA%\ToothVibe\
+    data.tvdb    <- toutes les données du cabinet, chiffrées (AES-256)
+    files\       <- radios, scans, documents : chiffrés individuellement
+    key.tvk      <- clé maîtresse protégée par Windows DPAPI + votre phrase
 ```
 
-**Sauvegarde** : copiez ce dossier sur une cle USB ou un disque externe une fois par
-semaine (Parametres > Outils de donnees affiche le chemin exact, et permet d'effacer ou
-d'exporter un dossier patient). Une sauvegarde sur un **second disque** est vivement
-recommandee — un disque dur qui meurt sans sauvegarde, ce sont des dossiers perdus.
+- **Chiffrement au repos** : AES-256-CBC + HMAC-SHA256 (encrypt-then-MAC).
+  La clé maîtresse aléatoire est protégée par DPAPI (compte Windows) **et**
+  par votre phrase de récupération (PBKDF2-SHA256, 310 000 itérations).
+- **NAS multi-postes** : Paramètres > Données > Dossier des données accepte un
+  chemin réseau (`\\NAS\ToothVibe`). Un seul poste écrit à la fois (verrou
+  mono-écrivain avec battement de cœur) ; les autres postes ouvrent en lecture
+  seule avec un message clair. En cas de coupure réseau : lecture seule + nouvel
+  essai, jamais de perte de données.
+- **Sauvegardes chiffrées automatiques** : quotidienne + à la fermeture,
+  rotation 7 quotidiennes / 4 hebdomadaires / 12 mensuelles, dossier local ou
+  réseau au choix. Restauration d'un clic avec vérification d'intégrité et
+  instantané de sécurité préalable.
+- **Mots de passe** : PBKDF2-HMAC-SHA256 (310 000 itérations, sel aléatoire de
+  16 octets), mise à niveau transparente des anciens hashs, comparaison en
+  temps constant.
 
-## Fonctionnalites
+## Licence et essai
+
+ToothVibe démarre en **essai de 14 jours** complet, sans carte bancaire. Activez
+une licence dans Paramètres > Licence (fichier `.tvlic` signé RSA-2048 fourni par
+l'éditeur). Après expiration : **15 jours de courtoisie**, puis mode **lecture
+seule** — vos données restent toujours consultables et exportables, jamais bloquées.
+
+L'outil de génération de licences (`tools\Keygen.exe`, construit par `build.cmd`)
+reste chez l'éditeur : la clé privée de signature **n'est jamais livrée ni archivée
+dans ce dépôt**.
+
+## Fonctionnalités
 
 | Module | Ce que vous pouvez faire |
 |---|---|
-| **Patients** | Fiches completes (coordonnees, allergies, antecedents), recherche rapide et tolerant aux fautes de frappe, import CSV depuis votre ancien logiciel, export et effacement RGPD. |
-| **Schema dentaire** | Odontogramme FDI interactif (adulte / enfant / mixte) : statut par dent (presente, extraite, implant, couronne, prothese...), caries et restaurations face par face (M-O-D-V-L), notes, historique des actes par dent. |
-| **Imagerie 2D** | Panoramiques, retro-alveolaires, photos : zoom, rotation, negatif, luminosite/contraste, annotations (fleches + textes) sauvegardees sur l'image. Lecture des fichiers DICOM non compresses. |
-| **Scans 3D** | Visualisation STL / OBJ / PLY sans plugin : rotation, zoom, mesure de distances en millimetres, et **comparatif cote a cote** de deux scans avec vues synchronisees. |
-| **Stock** | Articles, lots, dates de peremption : alertes automatiques (seuil bas, expire bientot, deja expire), entrees/sorties, liste de reapprovisionnement a copier ou imprimer. |
-| **Fournisseurs** | Annuaire simple relie au stock. |
-| **Devis** | Numerotation automatique (DV-2024-00001), calculs HT/TVA/TTC (TVA non applicable si franchise), impression A4 avec en-tete du cabinet, verrouillage une fois accepte/refuse, duplication. |
-| **Conseiller IA** (optionnel) | Vous aide a rediger des courriers, rappels d'hygiene, explications pour patients : le texte envoye est **pseudonymise** (noms, dates, telephones remplaces par des jetons), la reponse est un **brouillon a relire** — jamais un diagnostic. Desactive par defaut, requiert votre cle OpenAI (ou compatible) dans Parametres. |
-| **Journal d'audit** | Chaque action sensible (suppression, export, connexion...) est enregistree avec la date et l'utilisateur. |
+| **Patients** | Fiches complètes (coordonnées, NIR facultatif, allergies, antécédents), recherche tolérante aux fautes de frappe, import CSV, export RGPD (ZIP : résumé PDF + JSON + fichiers d'origine), effacement définitif vérifié sans orphelins. |
+| **Odontogramme** | FDI interactif (adulte / enfant / mixte) : statut par dent, caries et restaurations face par face (M-O-D-V-L), notes, historique des actes par dent. |
+| **Imagerie 2D** | Panoramiques, rétro-alvéolaires, photos : zoom, rotation, négatif, luminosite/contraste, annotations sauvegardées. DICOM : le fichier d'origine est conservé, fenêtrage luminosité/contraste, export anonymisé. |
+| **Scans 3D** | STL / OBJ / PLY : rotation, zoom, mesures en millimètres, comparatif côte à côte de deux scans. |
+| **Stock** | Articles, lots, dates de péremption : alertes automatiques (seuil bas, expire bientôt, expiré), entrées/sorties, liste de réapprovisionnement. |
+| **Fournisseurs** | Annuaire relié au stock + **coffre d'accès chiffré** (login/mot de passe/URL du portail) : révélation après saisie du mot de passe, masquage automatique, presse-papiers vidé. |
+| **Devis** | Numérotation automatique (DV-2025-00001), HT/TVA/TTC, option franchise « TVA non applicable, art. 293 B du CGI », impression A4 avec bloc signature « Bon pour accord », verrouillage une fois accepté/refusé. |
+| **Conseiller IA** (optionnel) | Aide à la rédaction (courriers, rappels d'hygiène). **Pseudonymisation systématique** avant envoi (noms, dates, téléphone, e-mail, adresse, NIR), prévisualisation exacte de ce qui part, accord explicite requis, réponse = brouillon à relire, jamais un diagnostic. Compatible OpenAI/Mistral. |
+| **Sécurité** | Verrouillage plein écran (F12, inactivité, session Windows), blocage anti-force-brute (délai croissant), journal d'audit chaîné cryptographiquement avec vérification d'intégrité. |
+| **RGPD** | Consentements par patient, durée de conservation réglable, registre des traitements, export et effacement intégral. |
 
-### Donnees de demonstration
+### Données de démonstration
 
-Parametres > Outils de donnees > **Charger les donnees de demonstration** : cree 3
-patients fictifs "TEST" (dont un enfant en dentition mixte), du stock avec des
-alertes, un devis accepte, une radio et deux scans 3D. Utile pour decouvrir le
-logiciel sans toucher a de vrais patients.
+Paramètres > Démonstration > **Charger les données de démonstration** : patients
+fictifs, stock avec alertes, devis, scans 3D. Utile pour découvrir le logiciel ;
+entièrement optionnel et effaçable en un clic.
 
-## Rebuild depuis les sources (pour developpeurs)
+## Documentation
 
-Pas besoin d'installer quoi que ce soit : Windows 10/11 contient deja le compilateur.
+- `docs/Guide-ToothVibe.pdf` — guide utilisateur en français (regénéré par `build.cmd`).
+- `docs/rgpd.md` — conformité RGPD du cabinet.
+- `docs/QA.md` — liste de contrôle qualité exécutée à chaque livraison.
+- `docs/decisions.md` — décisions d'architecture.
+- Aide intégrée : page Aide dans l'application.
+
+## Reconstruire depuis les sources
+
+Aucune installation : Windows 10/11 contient déjà le compilateur C#.
 
 ```
-build.bat
+build.cmd
 ```
 
-ou a la main :
+Le script compile l'application (`app.rsp`, C# 5 / WinForms / .NET Framework 4,
+**0 erreur, 0 avertissement, avertissements traités en erreurs**), la suite de
+tests (`tests.rsp`), le guide PDF et l'outil éditeur de licences, puis signe
+facultativement avec `signtool` si `TV_SIGN_CERT` est défini.
+
+### Tests automatiques (175 assertions)
 
 ```
-%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe @app.rsp
+dist\ToothVibe.Tests.exe
 ```
 
-Le code est du C# 5 classique (WinForms), sans dependance externe : tout tient dans
-un unique `ToothVibe.exe` d'environ 240 Ko. Les tests automatiques (38 assertions)
-se compilent avec `@tests.rsp` et ecrivent leur rapport dans `toothvibe_selftest.txt`.
+Couvre : chiffrement (allers-retours, falsification, 1 Mo), coffre DPAPI + phrase,
+migration des données en clair, PBKDF2 (vecteurs RFC), verrouillage, RBAC,
+effacement RGPD (zéro orphelin sur disque), chaîne d'audit, sauvegarde/restauration,
+verrou NAS (poste distant, orphelin, même poste), licences (valide, courtoisie,
+périmée, falsifiée, essai), calculs de devis et arrondis, pseudonymisation
+(incl. NIR), ZIP/PDF, et le magasin de fichiers chiffrés. Le rapport est écrit
+dans `toothvibe_selftest.txt`, le code de sortie vaut le nombre d'échecs.
 
-## Licence
+## Licence du code
 
-AGPL-3.0 (voir `LICENSE`). Le code est fourni en entier, sans fonctionnalite cachee.
+AGPL-3.0 (voir `LICENSE`). Code fourni en entier, sans fonctionnalité cachée.
+Notices tierces : Aide > À propos dans l'application.
 
-## Limitations connues (edition "local-first")
+## Support
 
-Cette version est volontairement **mono-poste** : les donnees ne se partagent pas
-entre plusieurs ordinateurs (pas de reseau), et le "verrouillage" ne protege que
-l'ecran, pas un disque chiffre. Pour un cabinet multi-praticiens avec NAS et
-synchronisation, voir `docs/decisions.md` qui decrit la trajectoire prevue par la
-specification (`TOOTHVIBE_SPEC.md`) et ce que cette edition couvre.
-
-Support : voir la page Aide dans l'application.
+Un plantage écrit un journal technique **sans données patient**
+(`%APPDATA%\ToothVibe\logs\`). Aide > À propos > **Envoyer au support** ouvre un
+e-mail pré-rempli avec le journal attaché.

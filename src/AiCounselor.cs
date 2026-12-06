@@ -211,7 +211,7 @@ namespace ToothVibe
             _send.Enabled = false;
             _output.Text = "Envoi en cours...";
             string url = s.AiBaseUrl.TrimEnd('/') + "/chat/completions";
-            string key = s.AiKey;
+            string key = Store.GetAiKey();
             string model = s.AiModel;
             string sys = SystemPrompt;
             AiRequestLog log = new AiRequestLog();

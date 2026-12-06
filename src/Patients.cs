@@ -280,7 +280,7 @@ namespace ToothVibe
     {
         public Patient Saved;
         private Patient _p;
-        private TextBox _nom, _prenom, _tel, _mail, _adr, _med, _allergies, _alertes, _notes;
+        private TextBox _nom, _prenom, _tel, _mail, _adr, _med, _allergies, _alertes, _notes, _secu;
         private DateTimePicker _dob;
         private ComboBox _sexe;
 
@@ -305,7 +305,7 @@ namespace ToothVibe
 
             _nom = Ui.Input(); _prenom = Ui.Input(); _tel = Ui.Input(); _mail = Ui.Input();
             _adr = Multiline(50); _med = Ui.Input(); _allergies = Multiline(40);
-            _alertes = Ui.Input(); _notes = Multiline(60);
+            _alertes = Ui.Input(); _notes = Multiline(60); _secu = Ui.Input();
             _sexe = Ui.Combo();
             _sexe.Items.Add("Non renseigne"); _sexe.Items.Add("Feminin"); _sexe.Items.Add("Masculin"); _sexe.Items.Add("Autre");
             _dob = new DateTimePicker();
@@ -317,7 +317,7 @@ namespace ToothVibe
 
             _nom.Text = _p.Nom; _prenom.Text = _p.Prenom; _tel.Text = _p.Telephone; _mail.Text = _p.Email;
             _adr.Text = _p.Adresse; _med.Text = _p.MedecinTraitant; _allergies.Text = _p.Allergies;
-            _alertes.Text = _p.Alertes; _notes.Text = _p.Notes;
+            _alertes.Text = _p.Alertes; _notes.Text = _p.Notes; _secu.Text = _p.NumeroSecu;
             switch (_p.Sexe)
             {
                 case "F": _sexe.SelectedIndex = 1; break;
@@ -337,6 +337,7 @@ namespace ToothVibe
             AddRow(t, "E-mail", _mail);
             AddRow(t, "Adresse", _adr);
             AddRow(t, "Medecin traitant", _med);
+            AddRow(t, "N. securite sociale (facultatif)", _secu);
             AddRow(t, "Allergies", _allergies);
             AddRow(t, "Alerte affichee en bandeau", _alertes);
             AddRow(t, "Notes cliniques", _notes);
@@ -357,6 +358,7 @@ namespace ToothVibe
                 _p.Email = _mail.Text.Trim();
                 _p.Adresse = _adr.Text.Trim();
                 _p.MedecinTraitant = _med.Text.Trim();
+                _p.NumeroSecu = _secu.Text.Trim();
                 _p.Allergies = _allergies.Text.Trim();
                 _p.Alertes = _alertes.Text.Trim();
                 _p.Notes = _notes.Text.Trim();
@@ -670,18 +672,23 @@ namespace ToothVibe
         private Panel OverviewActionsCard()
         {
             Panel card = CardBox("Actions sur le dossier", 110);
-            FlatButton export = FlatButton.SecondaryBtn("Exporter le dossier (JSON + fichiers)");
+            FlatButton export = FlatButton.SecondaryBtn("Exporter le dossier (RGPD, archive zip)");
             export.Location = new Point(16, 40);
             export.Click += delegate
             {
-                using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+                using (SaveFileDialog dlg = new SaveFileDialog())
                 {
-                    dlg.Description = "Choisir le dossier ou enregistrer l'export du dossier patient.";
+                    dlg.Filter = "Archive zip|*.zip";
+                    string safe = (_patient.Nom + "_" + _patient.Prenom + "_" + _patient.NumeroDossier).Replace(" ", "_");
+                    foreach (char c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c, '-');
+                    dlg.FileName = "ToothVibe_export_" + safe + ".zip";
+                    dlg.Title = "Export RGPD : archive avec donnees dechiffrees (JSON, resume PDF, fichiers)";
                     if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
                     try
                     {
-                        string folder = Store.ExportPatient(_patient, dlg.SelectedPath);
-                        Ui.Notify(FindForm(), "Dossier exporte dans :\n" + folder);
+                        string zip = Store.ExportPatientZip(_patient, dlg.FileName);
+                        Ui.Notify(FindForm(), "Archive RGPD exportee :\n" + zip +
+                            "\n\nContenu : dossier.json (toutes les donnees), resume.pdf, fichiers originaux dechiffres.");
                     }
                     catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
                 }
@@ -698,13 +705,16 @@ namespace ToothVibe
                     "Le droit a l'effacement (RGPD) peut entrer en conflit avec l'obligation legale de conserver les dossiers medicaux.\n" +
                     "Verifiez la duree de conservation applicable avant de continuer.");
                 if (!Ui.ConfirmTyped(FindForm(), "Effacer definitivement ce dossier",
-                    "Toutes les donnees du dossier " + _patient.FullName() + " (" + _patient.NumeroDossier + ") seront rendues inaccessibles et les fichiers supprimes.\nCette action est journalisee.",
+                    "Toutes les donnees du dossier " + _patient.FullName() + " (" + _patient.NumeroDossier + ") seront effacees : identite, odontogramme, actes, devis, imagerie, scans, documents, historique IA.\n" +
+                    "Les fichiers seront supprimes de facon securisee (ecrasement puis suppression). Seule une entree d'audit anonymisee sera conservee.\nCette action est journalisee.",
                     (_patient.Nom + " " + _patient.Prenom).Trim()))
                     return;
                 try
                 {
-                    Store.ErasePatient(_patient);
-                    Ui.Notify("Dossier efface (journalise dans l'audit global).");
+                    int n = Store.ErasePatient(_patient);
+                    List<string> orphans = Store.SweepOrphanFiles();
+                    Ui.Notify("Dossier efface (" + n + " fichier(s) supprime(s) de facon securisee" +
+                        (orphans.Count > 0 ? ", " + orphans.Count + " fichier(s) orphelin(s) nettoyes" : "") + ").");
                     _host.NavTo("patients");
                 }
                 catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }

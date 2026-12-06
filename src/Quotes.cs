@@ -215,7 +215,8 @@ namespace ToothVibe
         private List<QuoteLine> _lines = new List<QuoteLine>();
         private TableLayoutPanel _linesTable;
         private Label _htLab, _tvaLab, _ttcLab;
-        private TextBox _objet, _notesP, _notesPat;
+        private TextBox _objet, _notesP, _notesPat, _signatory;
+        private DateTimePicker _sigDate;
         private DateTimePicker _valid;
         private bool _locked;
 
@@ -336,6 +337,25 @@ namespace ToothVibe
             Label n2 = Ui.Caption("Notes a destination du patient", false, 8.5f); n2.ForeColor = Theme.Muted; n2.Dock = DockStyle.Top;
             nt.Controls.Add(n1, 0, 0); nt.Controls.Add(n2, 1, 0);
             nt.Controls.Add(_notesP, 0, 1); nt.Controls.Add(_notesPat, 1, 1);
+
+            // signataire (case signature imprimee sur le devis)
+            TableLayoutPanel sig = new TableLayoutPanel();
+            sig.Dock = DockStyle.Top;
+            sig.ColumnCount = 2;
+            sig.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            sig.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            sig.Padding = new Padding(16, 4, 16, 0);
+            _signatory = Ui.Input(); _signatory.Text = q.Signatory;
+            DateTime sigd;
+            DateTimePicker sigDate = Ui.DatePick();
+            if (DateTime.TryParse(q.SignatureAt, out sigd)) sigDate.Value = sigd; else sigDate.Value = DateTime.Now;
+            Label sl1 = Ui.Caption("Signataire (patient ou responsable legal)", false, 8.5f); sl1.ForeColor = Theme.Muted; sl1.Dock = DockStyle.Top;
+            Label sl2 = Ui.Caption("Date de signature", false, 8.5f); sl2.ForeColor = Theme.Muted; sl2.Dock = DockStyle.Top;
+            sig.Controls.Add(sl1, 0, 0); sig.Controls.Add(sl2, 1, 0);
+            sig.Controls.Add(_signatory, 0, 1); sig.Controls.Add(sigDate, 1, 1);
+            sig.Height = 74;
+            notes.Controls.Add(sig);
+            _sigDate = sigDate;
             notes.Controls.Add(nt);
 
             // empilement : ordre d'ajout inverse de l'ordre visuel (dernier ajoute = en haut)
@@ -495,6 +515,8 @@ namespace ToothVibe
             _quote.ValidUntil = _valid.Value.ToString("yyyy-MM-dd");
             _quote.NotesPraticien = _notesP.Text;
             _quote.NotesPatient = _notesPat.Text;
+            _quote.Signatory = _signatory.Text.Trim();
+            _quote.SignatureAt = string.IsNullOrEmpty(_quote.Signatory) ? "" : _sigDate.Value.ToString("yyyy-MM-dd");
             try
             {
                 Store.SaveQuote(_quote, _lines.Where(l => !string.IsNullOrEmpty(l.Libelle)).ToList());
@@ -640,6 +662,12 @@ namespace ToothVibe
                         g.DrawString(s.MentionsDevis, sF, mut, left, y);
                         y += 14 * (1 + s.MentionsDevis.Length / 90);
                     }
+
+                    // bloc signature
+                    y = Math.Max(y + 16, e.PageBounds.Height - 170);
+                    g.DrawString("Bon pour accord - " + (string.IsNullOrEmpty(q.Signatory) ? "signature du patient (ou du responsable legal)" : q.Signatory), sF, mut, left, y);
+                    g.DrawLine(line, W - 300, y + 42, W - 50, y + 42);
+                    g.DrawString("Signature et date" + (string.IsNullOrEmpty(q.SignatureAt) ? "" : " : " + q.SignatureAt), sF, mut, W - 300, y + 46);
                     g.DrawLine(line, left, e.PageBounds.Height - 60, W - 50, e.PageBounds.Height - 60);
                     g.DrawString("Devis etabli avec ToothVibe - logiciel libre de cabinet dentaire (AGPL-3.0)", sF, mut, left, e.PageBounds.Height - 52);
                 }

@@ -19,13 +19,48 @@ namespace ToothVibe
         public int Width;
         public int Height;
         public byte[] Gray;   // 8 bits par pixel, pret a afficher
+        public byte[] Raw;    // donnees brutes (8 ou 16 bits) pour le fenetrage
+        public int BitsAllocated = 16;
+        public int Signed = 0;
+        public double Slope = 1;
+        public double Intercept = 0;
+        public double WC;     // centre de fenetre courant
+        public double WW;     // largeur de fenetre courante
+        public bool Invert;
+
+        // Recalcule les 8 bits affichables avec un nouveau fenetrage.
+        public void ApplyWindow(double wc, double ww)
+        {
+            if (Raw == null) return;
+            if (ww < 1) ww = 1;
+            WC = wc; WW = ww;
+            double lo = wc - ww / 2.0;
+            int n = Width * Height;
+            byte[] gray = Gray != null ? Gray : new byte[n];
+            if (gray.Length != n) gray = new byte[n];
+            for (int i = 0; i < n; i++)
+            {
+                double v = DicomFile.ReadSample(Raw, i, BitsAllocated, Signed) * Slope + Intercept;
+                double norm = (v - lo) / ww;
+                if (norm < 0) norm = 0;
+                if (norm > 1) norm = 1;
+                byte b8 = (byte)Math.Round(norm * 255.0);
+                if (Invert) b8 = (byte)(255 - b8);
+                gray[i] = b8;
+            }
+            Gray = gray;
+        }
     }
 
     public static class DicomFile
     {
         public static DicomImage Parse(string path)
         {
-            byte[] all = File.ReadAllBytes(path);
+            return ParseBytes(File.ReadAllBytes(path));
+        }
+
+        public static DicomImage ParseBytes(byte[] all)
+        {
             if (all.Length < 136 || all[128] != (byte)'D' || all[129] != (byte)'I' || all[130] != (byte)'C' || all[131] != (byte)'M')
                 throw new Exception("Ce fichier n'est pas un DICOM valide (en-tete manquant).");
             int pos = 132;
@@ -175,6 +210,14 @@ namespace ToothVibe
             DicomImage img = new DicomImage();
             img.Width = cols;
             img.Height = rows;
+            img.Raw = pixelData;
+            img.BitsAllocated = bitsAllocated;
+            img.Signed = pixelRepresentation;
+            img.Slope = slope;
+            img.Intercept = intercept;
+            img.Invert = invert;
+            img.WC = wc;
+            img.WW = ww;
             img.Gray = new byte[rows * cols];
             double lo = wc - ww / 2.0;
             for (int i = 0; i < rows * cols; i++)
@@ -198,7 +241,7 @@ namespace ToothVibe
             return s;
         }
 
-        private static double ReadSample(byte[] data, int index, int bits, int signed)
+        public static double ReadSample(byte[] data, int index, int bits, int signed)
         {
             if (bits == 8)
             {
@@ -228,6 +271,104 @@ namespace ToothVibe
             finally { bmp.UnlockBits(bd); }
             return bmp;
         }
+
+        // ------------------------------------------------------------------
+        // Anonymisation DICOM : recopie le fichier en remplacant les
+        // identifiants du patient (meme longueur d'octets, offsets
+        // conserves). Ne touche ni aux pixels ni aux donnees cliniques.
+        // Retourne le nombre de champs anonymises, -1 si le fichier
+        // n'est pas un DICOM non compresse gerez par le lecteur.
+        // ------------------------------------------------------------------
+        public static int Anonymize(string srcPath, string destPath)
+        {
+            byte[] all = File.ReadAllBytes(srcPath);
+            if (all.Length < 136 || all[128] != (byte)'D' || all[129] != (byte)'I' || all[130] != (byte)'C' || all[131] != (byte)'M')
+                throw new Exception("Ce fichier n'est pas un DICOM valide.");
+            int pos = 132;
+            string ts = "1.2.840.10008.1.2.1";
+            while (pos + 8 <= all.Length)
+            {
+                ushort group = BitConverter.ToUInt16(all, pos);
+                if (group != 0x0002) break;
+                ushort element = BitConverter.ToUInt16(all, pos + 2);
+                string vr = Encoding.ASCII.GetString(all, pos + 4, 2);
+                int len;
+                int valStart;
+                if (vr == "OB" || vr == "OW" || vr == "OF" || vr == "SQ" || vr == "UT" || vr == "UN")
+                {
+                    len = BitConverter.ToInt32(all, pos + 8);
+                    valStart = pos + 12;
+                }
+                else
+                {
+                    len = BitConverter.ToUInt16(all, pos + 6);
+                    valStart = pos + 8;
+                }
+                if (group == 0x0002 && element == 0x0010)
+                    ts = Encoding.ASCII.GetString(all, valStart, len).TrimEnd('\0', ' ');
+                pos = valStart + len;
+            }
+            if (ts.StartsWith("1.2.840.10008.1.2.4") || ts.StartsWith("1.2.840.10008.1.2.5"))
+                throw new Exception("DICOM compresse : l'anonymisation n'est pas disponible pour ce fichier.\nUtilisez la visionneuse pour exporter une image anonymisee (PNG).");
+            if (ts == "1.2.840.10008.1.2.2")
+                throw new Exception("DICOM big-endian non supporte.");
+            bool implicitVr = (ts == "1.2.840.10008.1.2");
+
+            // champs a anonymiser : identite patient et references externes
+            Dictionary<uint, string> targets = new Dictionary<uint, string>();
+            targets[0x00100010] = "ANONYMIZED^PATIENT";          // PatientName
+            targets[0x00100020] = "ANON";                        // PatientID
+            targets[0x00100030] = "";                            // PatientBirthDate
+            targets[0x00100040] = "";                            // PatientSex
+            targets[0x00101000] = "";                           // OtherPatientIDs
+            targets[0x00100021] = "";                            // OtherPatientNames
+            targets[0x00080050] = "";                            // AccessionNumber
+            targets[0x00080090] = "ANONYMIZED";                 // ReferringPhysicianName
+            targets[0x00080080] = "ANONYMIZED";                 // InstitutionName
+
+            int anonymized = 0;
+            while (pos + 8 <= all.Length)
+            {
+                ushort group = BitConverter.ToUInt16(all, pos);
+                ushort element = BitConverter.ToUInt16(all, pos + 2);
+                uint tag = (uint)(group << 16) | element;
+                int len;
+                int valStart;
+                if (implicitVr)
+                {
+                    len = BitConverter.ToInt32(all, pos + 4);
+                    valStart = pos + 8;
+                }
+                else
+                {
+                    string vr = Encoding.ASCII.GetString(all, pos + 4, 2);
+                    if (vr == "OB" || vr == "OW" || vr == "OF" || vr == "SQ" || vr == "UT" || vr == "UN")
+                    {
+                        len = BitConverter.ToInt32(all, pos + 8);
+                        valStart = pos + 12;
+                    }
+                    else
+                    {
+                        len = BitConverter.ToUInt16(all, pos + 6);
+                        valStart = pos + 8;
+                    }
+                }
+                if (len == -1) break;
+                if (valStart + len > all.Length) break;
+                if (tag == 0x7FE00010) break;   // pixels : rien d'utile apres
+                string replace;
+                if (len > 0 && targets.TryGetValue(tag, out replace))
+                {
+                    byte[] repl = Encoding.ASCII.GetBytes(replace);
+                    for (int i = 0; i < len; i++)
+                        all[valStart + i] = i < repl.Length ? repl[i] : (byte)' ';
+                    anonymized++;
+                }
+                pos = valStart + len;
+            }
+            File.WriteAllBytes(destPath, all);
+            return anonymized;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -237,6 +378,8 @@ namespace ToothVibe
     {
         private PFile _file;
         private Bitmap _bmp;
+        private DicomImage _dicom;
+        private TrackBar _wcBar, _wwBar;
         private float _zoom = 1f;
         private Point _offset = Point.Empty;
         private int _rotation = 0;
@@ -255,17 +398,30 @@ namespace ToothVibe
         {
             _file = file;
             _ann = file.ImageAnnotations != null ? file.ImageAnnotations : new List<ImageAnnotation>();
-            string path = Store.FilePath(file);
-            try
+            byte[] bytes = Store.ReadFileBytes(file);
+            if (bytes == null) throw new Exception("Fichier introuvable dans le coffre.");
+            string ext = Path.GetExtension(file.OriginalName ?? "").ToLowerInvariant();
+            bool looksDicom = ext == ".dcm" || ext == ".dicom" ||
+                (bytes.Length > 131 && bytes[128] == (byte)'D' && bytes[129] == (byte)'I' && bytes[130] == (byte)'C' && bytes[131] == (byte)'M');
+            if (looksDicom)
             {
-                using (Image raw = Image.FromFile(path))
-                {
-                    _bmp = new Bitmap(raw);
-                }
+                _dicom = DicomFile.ParseBytes(bytes);
+                _bmp = DicomFile.ToBitmap(_dicom);
             }
-            catch (Exception ex)
+            else
             {
-                throw new Exception("Impossible d'ouvrir cette image.\n" + ex.Message);
+                try
+                {
+                    using (MemoryStream ms = new MemoryStream(bytes))
+                    using (Image raw = Image.FromStream(ms))
+                    {
+                        _bmp = new Bitmap(raw);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    throw new Exception("Impossible d'ouvrir cette image.\n" + ex.Message);
+                }
             }
 
             Text = "ToothVibe - " + file.OriginalName + (file.ToothFdi > 0 ? " (dent " + file.ToothFdi + ")" : "");
@@ -314,6 +470,28 @@ namespace ToothVibe
             toolbar.Controls.Add(_contrastBar);
             x += 204;
 
+            // fenetrage DICOM (centre / largeur)
+            if (_dicom != null)
+            {
+                Label wcLab = new Label(); wcLab.Text = "Fenetrage"; wcLab.ForeColor = Color.FromArgb(148, 163, 184); wcLab.AutoSize = true; wcLab.Location = new Point(x + 6, 17); toolbar.Controls.Add(wcLab);
+                _wcBar = new TrackBar();
+                _wcBar.Minimum = -4000; _wcBar.Maximum = 8000; _wcBar.Width = 110; _wcBar.Height = 34;
+                _wcBar.Location = new Point(x + 76, 8);
+                int wcSafe = Math.Max(-4000, Math.Min(8000, (int)_dicom.WC));
+                _wcBar.Value = wcSafe;
+                _wcBar.ValueChanged += delegate { ApplyDicomWindow(); };
+                toolbar.Controls.Add(_wcBar);
+                x += 196;
+                Label wwLab = new Label(); wwLab.Text = "Largeur"; wwLab.ForeColor = Color.FromArgb(148, 163, 184); wwLab.AutoSize = true; wwLab.Location = new Point(x + 6, 17); toolbar.Controls.Add(wwLab);
+                _wwBar = new TrackBar();
+                _wwBar.Minimum = 1; _wwBar.Maximum = 8000; _wwBar.Width = 110; _wwBar.Height = 34;
+                _wwBar.Location = new Point(x + 66, 8);
+                _wwBar.Value = Math.Max(1, Math.Min(8000, (int)_dicom.WW));
+                _wwBar.ValueChanged += delegate { ApplyDicomWindow(); };
+                toolbar.Controls.Add(_wwBar);
+                x += 184;
+            }
+
             // outils annotation
             FlatButton arrow = FlatButton.Styled("Fleche", Color.FromArgb(51, 65, 85), Color.White);
             arrow.Location = new Point(x, 10); arrow.Width = 84; arrow.Height = 30;
@@ -344,6 +522,16 @@ namespace ToothVibe
             };
             toolbar.Controls.Add(clear);
 
+            if (_dicom != null)
+            {
+                x += 126;
+                FlatButton anon = FlatButton.Styled("Export anonyme (DICOM)", Color.FromArgb(51, 65, 85), Color.White);
+                anon.Location = new Point(x, 10); anon.Width = 190; anon.Height = 30;
+                anon.Click += delegate { ExportAnonymized(); };
+                toolbar.Controls.Add(anon);
+                x += 198;
+            }
+
             _canvas = new Panel();
             _canvas.Dock = DockStyle.Fill;
             _canvas.BackColor = Color.FromArgb(10, 14, 22);
@@ -367,6 +555,39 @@ namespace ToothVibe
             {
                 if (_bmp != null) _bmp.Dispose();
             };
+        }
+
+        // Fenetrage DICOM interactif (centre / largeur).
+        private void ApplyDicomWindow()
+        {
+            if (_dicom == null || _wcBar == null || _wwBar == null) return;
+            _dicom.ApplyWindow((double)_wcBar.Value, (double)_wwBar.Value);
+            Bitmap fresh = DicomFile.ToBitmap(_dicom);
+            Bitmap old = _bmp;
+            _bmp = fresh;
+            if (old != null) old.Dispose();
+            _canvas.Invalidate();
+        }
+
+        // Copie DICOM anonymisee (identifiants patient effaces).
+        private void ExportAnonymized()
+        {
+            using (SaveFileDialog d = new SaveFileDialog())
+            {
+                d.Filter = "Fichier DICOM|*.dcm";
+                d.FileName = "anonymise-" + (_file.OriginalName ?? "image.dcm");
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    string tmp = Store.MaterializeFile(_file);
+                    int n = DicomFile.Anonymize(tmp, d.FileName);
+                    Store.Audit("file.anonymize", "file", _file.Id,
+                        "Export d'une copie DICOM anonymisee de " + _file.OriginalName + " (" + n + " champs anonymises)", _file.PatientId);
+                    Store.Save();
+                    Ui.Notify("Copie anonymisee creee (" + n + " champs d'identite effaces).");
+                }
+                catch (Exception ex) { Ui.Error(this, ex.Message); }
+            }
         }
 
         private void ToggleTool(string tool, FlatButton btn)
@@ -699,11 +920,22 @@ namespace ToothVibe
             {
                 if (f.Kind == "document" && (f.Mime != null && f.Mime.StartsWith("image")))
                 {
-                    using (Image img = Image.FromFile(Store.FilePath(f))) pic.Image = img.GetThumbnailImage(166, 104, null, IntPtr.Zero);
+                    using (Image img = Store.LoadImage(f)) if (img != null) pic.Image = img.GetThumbnailImage(166, 104, null, IntPtr.Zero);
                 }
                 else if (f.Kind != "scan3d")
                 {
-                    using (Image img = Image.FromFile(Store.FilePath(f))) pic.Image = img.GetThumbnailImage(166, 104, null, IntPtr.Zero);
+                    string ext = (Path.GetExtension(f.OriginalName ?? "") ?? "").ToLowerInvariant();
+                    if (ext == ".dcm" || ext == ".dicom")
+                    {
+                        byte[] bytes = Store.ReadFileBytes(f);
+                        DicomImage di = DicomFile.ParseBytes(bytes);
+                        using (Bitmap bmp = DicomFile.ToBitmap(di))
+                            pic.Image = bmp.GetThumbnailImage(166, 104, null, IntPtr.Zero);
+                    }
+                    else
+                    {
+                        using (Image img = Store.LoadImage(f)) if (img != null) pic.Image = img.GetThumbnailImage(166, 104, null, IntPtr.Zero);
+                    }
                 }
             }
             catch { }
@@ -811,7 +1043,8 @@ namespace ToothVibe
             {
                 try
                 {
-                    System.Diagnostics.Process.Start(Store.FilePath(f));
+                    // copie dechiffree temporaire (supprimee a la fermeture de ToothVibe)
+                    System.Diagnostics.Process.Start(Store.MaterializeFile(f));
                 }
                 catch (Exception ex) { Ui.Error(FindForm(), "Impossible d'ouvrir le fichier : " + ex.Message); }
             }

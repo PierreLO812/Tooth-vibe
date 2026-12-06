@@ -1,5 +1,9 @@
+// Persistance chiffree : conteneur AES-256 (data.tvdb), coffre de cle,
+// fichiers chiffres (files/), audit chainé par empreinte, RBAC au niveau
+// donnees, verrou mono-poste pour dossier reseau (NAS).
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -8,10 +12,10 @@ using System.Web.Script.Serialization;
 
 namespace ToothVibe
 {
-    // Racine des donnees persistees (JSON local, enregistrement atomique).
+    // Racine des donnees persistees (serialisees en JSON puis chiffrees).
     public class AppData
     {
-        public int Version = 1;
+        public int Version = 2;
         public Settings Settings = new Settings();
         public List<User> Users = new List<User>();
         public List<Patient> Patients = new List<Patient>();
@@ -29,7 +33,52 @@ namespace ToothVibe
         public List<AuditEntry> Audit = new List<AuditEntry>();
         public List<AiRequestLog> AiRequests = new List<AiRequestLog>();
         public int PatientSeq = 0;
-        public Dictionary<int, int> QuoteSeq = new Dictionary<int, int>();
+        public Dictionary<string, int> QuoteSeq = new Dictionary<string, int>();
+    }
+
+    // Configuration de demarrage (non sensible, non chiffree) : emplacement
+    // du dossier de donnees (local ou NAS \\NAS\ToothVibe).
+    public static class Boot
+    {
+        public static string RootDir;      // %APPDATA%\ToothVibe
+        public static string DataFolder;   // dossier reel des donnees chiffrees
+
+        public static string CfgPath { get { return Path.Combine(RootDir, "boot.cfg"); } }
+
+        public static void Load()
+        {
+            RootDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ToothVibe");
+            try { Directory.CreateDirectory(RootDir); } catch { }
+            DataFolder = RootDir;
+            if (!File.Exists(CfgPath)) { Save(); return; }
+            try
+            {
+                foreach (string line in File.ReadAllLines(CfgPath))
+                {
+                    string l = line.Trim();
+                    if (l.Length == 0 || l.StartsWith("#") || l.StartsWith("'")) continue;
+                    int eq = l.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string key = l.Substring(0, eq).Trim().ToLowerInvariant();
+                    string val = l.Substring(eq + 1).Trim();
+                    if (key == "datafolder") DataFolder = val;
+                }
+            }
+            catch { }
+        }
+
+        public static void Save()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("# ToothVibe - configuration de demarrage (emplacement des donnees chiffrees).");
+            sb.AppendLine("# Ce fichier ne contient aucune donnee patient.");
+            sb.AppendLine("datafolder=" + DataFolder);
+            string tmp = CfgPath + ".tmp";
+            File.WriteAllText(tmp, sb.ToString(), Encoding.UTF8);
+            File.Delete(CfgPath);
+            try { File.Move(tmp, CfgPath); }
+            catch { try { File.Copy(tmp, CfgPath, true); File.Delete(tmp); } catch { } }
+        }
     }
 
     public static class Store
@@ -38,58 +87,284 @@ namespace ToothVibe
         public static User CurrentUser;
         public static string DataDir;
 
+        // Verrou mono-ecrivain (dossier reseau) : si un autre poste ecrit,
+        // cette instance passe en lecture seule, jamais de perte de donnees.
+        public static bool WritesBlocked;
+        public static string WritesBlockedReason = "";
+        public static bool ReadOnlyMode { get { return WritesBlocked || LicenseState.ReadOnly; } }
+
         private static JavaScriptSerializer _json;
+        private static List<string> _tempFiles = new List<string>();
+        private static bool _warnedBlocked;
+
+        public const string ContainerName = "data.tvdb";
+        public const string LegacyName = "data.json";
 
         static Store()
         {
             _json = new JavaScriptSerializer();
             _json.MaxJsonLength = int.MaxValue;
             Data = new AppData();
-            DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ToothVibe");
         }
 
+        public static string ContainerPath { get { return Path.Combine(DataDir, ContainerName); } }
         public static string FilesDir { get { return Path.Combine(DataDir, "files"); } }
+        public static string BackupDir { get { return Path.Combine(DataDir, "backups"); } }
 
         public static string NewId() { return Guid.NewGuid().ToString("D"); }
         public static string NowISO() { return DateTime.UtcNow.ToString("o"); }
         public static string Today() { return DateTime.Now.ToString("yyyy-MM-dd"); }
 
-        // ---------------- chargement / sauvegarde ----------------
+        // ---------------- RBAC : enforcement au niveau donnees ----------------
 
+        // Matrice des habilitations par role.
+        public static bool RoleCan(string role, string perm)
+        {
+            switch (perm)
+            {
+                case "patient.write":
+                case "file.write":
+                case "acte.write":
+                case "stock.write":
+                case "supplier.write":
+                case "quote.write":
+                case "consent.write":
+                case "export":
+                    return role == "admin" || role == "praticien" || role == "assistante";
+                case "patient.erase":
+                case "file.delete":
+                case "acte.delete":
+                case "data.wipe":
+                    return role == "admin" || role == "praticien";
+                case "user.manage":
+                case "settings.write":
+                    return role == "admin";
+                default:
+                    return false;
+            }
+        }
+
+        public static bool Can(string perm)
+        {
+            if (CurrentUser == null) return false;
+            return RoleCan(CurrentUser.Role, perm);
+        }
+
+        public static void EnsureCan(string perm)
+        {
+            if (CurrentUser == null) throw new Exception("Aucune session ouverte.");
+            if (!RoleCan(CurrentUser.Role, perm))
+                throw new Exception("Votre role (" + RoleLabel(CurrentUser.Role) + ") ne permet pas cette action (" + perm + ").");
+            EnsureWritable(perm);
+        }
+
+        public static string RoleLabel(string role)
+        {
+            if (role == "admin") return "administrateur";
+            if (role == "praticien") return "praticien";
+            if (role == "assistante") return "assistante";
+            return role;
+        }
+
+        public static void EnsureWritable(string action)
+        {
+            if (LicenseState.ReadOnly)
+                throw new Exception("Licence expiree : ToothVibe est en mode lecture seule. " +
+                    "Vos donnees restent accessibles et exportables ; renouvelez votre licence pour ecrire " +
+                    "(Parametres > Licence).");
+            if (WritesBlocked)
+                throw new Exception("Dossier de donnees verrouille par un autre poste (" + WritesBlockedReason + "). " +
+                    "ToothVibe est en lecture seule sur ce poste. Reprenez la main quand l'autre poste ferme ToothVibe.");
+        }
+
+        // ---------------- chargement / sauvegarde chiffres ----------------
+
+        // Prepare les dossiers + charge le conteneur. Appelle avant : Vault deverrouille.
         public static void Load()
         {
+            if (!Vault.Unlocked) throw new InvalidOperationException("Le coffre de cle n'est pas ouvert.");
             Directory.CreateDirectory(DataDir);
             Directory.CreateDirectory(FilesDir);
-            string path = Path.Combine(DataDir, "data.json");
-            if (!File.Exists(path)) { Data = new AppData(); Save(); return; }
+
+            if (File.Exists(ContainerPath))
+            {
+                if (LoadContainer(ContainerPath)) return;
+                if (File.Exists(ContainerPath + ".bak"))
+                {
+                    if (LoadContainer(ContainerPath + ".bak"))
+                    {
+                        Audit("data.recovered", "cabinet", "", "Fichier de donnees endommage : derniere sauvegarde saine restauree automatiquement.");
+                        Save();
+                        return;
+                    }
+                }
+                // aucun conteneur lisible : on preserve tout, on repart sur donnees vides
+                string broken = ContainerPath + ".corrupt-" + DateTime.Now.ToString("yyyyMMddHHmmss");
+                try { File.Copy(ContainerPath, broken, true); } catch { }
+                Alert("Le fichier de donnees chiffre n'a pas pu etre lu (fichier endommage ou cle invalide).\n" +
+                    "Une copie de secours a ete conservee :\n" + broken +
+                    "\n\nL'application demarre avec un dossier vide. Utilisez Parametres > Sauvegardes pour restaurer la derniere sauvegarde.");
+                Data = new AppData();
+                return;
+            }
+
+            // migration depuis l'ancien format clair (v1)
+            string legacy = Path.Combine(DataDir, LegacyName);
+            if (File.Exists(legacy))
+            {
+                MigrateFromPlaintext(legacy);
+                return;
+            }
+
+            Data = new AppData();
+            Save();
+        }
+
+        private static bool LoadContainer(string path)
+        {
             try
             {
-                string text = File.ReadAllText(path, Encoding.UTF8);
+                byte[] boxed = File.ReadAllBytes(path);
+                byte[] plain;
+                if (!AesBox.TryDecrypt(Vault.MasterKey, boxed, out plain)) return false;
+                AppData loaded = _json.Deserialize<AppData>(Encoding.UTF8.GetString(plain));
+                if (loaded == null) return false;
+                Data = loaded;
+                if (Data.Version < 2) Data.Version = 2;
+                return true;
+            }
+            catch { return false; }
+        }
+
+        // Migration v1 -> v2 : sauvegarde, verification, puis effacement
+        // securise de la copie claire (ecrasement a zero + suppression).
+        public static void MigrateFromPlaintext(string legacyPath)
+        {
+            try
+            {
+                string text = File.ReadAllText(legacyPath, Encoding.UTF8);
                 AppData loaded = _json.Deserialize<AppData>(text);
-                if (loaded != null) Data = loaded;
+                if (loaded == null) throw new Exception("JSON illisible.");
+                Data = loaded;
+                Data.Version = 2;
+                ChainAudit(null);   // habilite la chaine sur l'historique existant
+                EncryptLegacyFiles();
+                Save();
+
+                // verification : relire le conteneur depuis le disque
+                if (!LoadContainer(ContainerPath))
+                    throw new Exception("La verification apres migration a echoue.");
+
+                // effacement securise du JSON clair
+                SecureDelete(legacyPath);
+                Audit("data.migrated", "cabinet", "",
+                    "Migration des donnees vers le stockage chiffre (AES-256) terminee et verifiee. L'ancien fichier en clair a ete ecrase.");
+                Save();
             }
             catch (Exception ex)
             {
-                // un fichier illisible ne doit jamais ecraser les donnees : on garde une copie
-                string backup = path + ".corrupt-" + DateTime.Now.ToString("yyyyMMddHHmmss");
-                try { File.Copy(path, backup, true); } catch { }
-                System.Windows.Forms.MessageBox.Show(
-                    "Le fichier de donnees n'a pas pu etre lu.\nUne copie de secours a ete conservee :\n" + backup +
-                    "\n\nDetail : " + ex.Message, "ToothVibe - donnees", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
+                Alert("La migration des donnees existantes a echoue :\n" + ex.Message +
+                    "\n\nL'ancien fichier n'a pas ete touche. Contactez le support avant de reessayer.");
                 Data = new AppData();
+            }
+        }
+
+        // Ecrase un fichier avec des zeros puis le supprime (effacement securise best-effort).
+        public static void SecureDelete(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return;
+                long len = new FileInfo(path).Length;
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None))
+                {
+                    byte[] zeros = new byte[4096];
+                    long written = 0;
+                    while (written < len)
+                    {
+                        int n = (int)Math.Min(zeros.Length, len - written);
+                        fs.Write(zeros, 0, n);
+                        written += n;
+                    }
+                    fs.Flush(true);
+                }
+            }
+            catch { }
+            finally
+            {
+                try { File.Delete(path); } catch { }
+            }
+        }
+
+        // Chiffre en place les fichiers restes en clair (migration v1).
+        private static void EncryptLegacyFiles()
+        {
+            if (!Directory.Exists(FilesDir)) return;
+            foreach (string path in Directory.GetFiles(FilesDir))
+            {
+                try
+                {
+                    byte[] head = new byte[3];
+                    using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read))
+                    {
+                        if (fs.Read(head, 0, 3) == 3 && head[0] == 'T' && head[1] == 'V' && head[2] == '1') continue; // deja chiffre
+                    }
+                    byte[] plain = File.ReadAllBytes(path);
+                    byte[] boxed = AesBox.Encrypt(Vault.MasterKey, plain);
+                    string tmp = path + ".tmp";
+                    File.WriteAllBytes(tmp, boxed);
+                    SecureDelete(path);
+                    File.Move(tmp, path);
+                }
+                catch { }
             }
         }
 
         public static void Save()
         {
-            string path = Path.Combine(DataDir, "data.json");
+            if (WritesBlocked)
+            {
+                if (!_warnedBlocked)
+                {
+                    _warnedBlocked = true;
+                    Alert("Le dossier de donnees est verrouille par un autre poste.\n" +
+                        "Vos dernieres modifications restent en memoire mais ne seront pas enregistrees.\n" +
+                        "Ce message ne s'affichera qu'une fois par session.");
+                }
+                return;
+            }
+            if (LicenseState.ReadOnly) return;
+            if (!Vault.Unlocked) return;
+            string json = _json.Serialize(Data);
+            byte[] boxed = AesBox.Encrypt(Vault.MasterKey, Encoding.UTF8.GetBytes(json));
+            AtomicWrite(ContainerPath, boxed);
+        }
+
+        // Ecriture atomique : temporaire, vidage sur disque, remplacement
+        // en conservant l'ancienne version comme dernier instantane sain.
+        public static void AtomicWrite(string path, byte[] bytes)
+        {
+            string dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
             string tmp = path + ".tmp";
-            string text = _json.Serialize(Data);
-            File.WriteAllText(tmp, text, Encoding.UTF8);
+            using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                fs.Write(bytes, 0, bytes.Length);
+                fs.Flush(true);
+            }
             if (File.Exists(path))
             {
-                try { File.Replace(tmp, path, path + ".bak"); }
-                catch (IOException) { File.Copy(tmp, path, true); try { File.Delete(tmp); } catch { } }
+                try
+                {
+                    string bak = path + ".bak";
+                    if (File.Exists(bak)) File.Delete(bak);
+                    File.Replace(tmp, path, bak);
+                }
+                catch (IOException)
+                {
+                    File.Copy(tmp, path, true);
+                    try { File.Delete(tmp); } catch { }
+                }
             }
             else
             {
@@ -97,52 +372,157 @@ namespace ToothVibe
             }
         }
 
-        // ---------------- mots de passe (PBKDF2) ----------------
+        public static void AtomicWriteText(string path, string text)
+        {
+            AtomicWrite(path, Encoding.UTF8.GetBytes(text));
+        }
+
+        // Deplacement du dossier de donnees (disque local ou NAS \\NAS\ToothVibe).
+        // Copie le coffre, le conteneur, les fichiers chiffres et la licence,
+        // puis reecrit boot.cfg. L'application doit etre relancee ensuite.
+        public static void MoveDataFolder(string newFolder)
+        {
+            EnsureCan("settings.write");
+            if (string.IsNullOrEmpty(newFolder)) throw new Exception("Dossier cible invalide.");
+            if (!newFolder.StartsWith("\\\\") && !Path.IsPathRooted(newFolder))
+                throw new Exception("Indiquez un chemin complet (ex : C:\\ToothVibe ou \\\\NAS\\ToothVibe).");
+            Directory.CreateDirectory(newFolder);
+            string targetFiles = Path.Combine(newFolder, "files");
+            Directory.CreateDirectory(targetFiles);
+
+            // copie du coffre et du conteneur
+            foreach (string name in new string[] { Vault.KeyFileName, ContainerName, ContainerName + ".bak", LicenseState.LicenseFileName })
+            {
+                string src = Path.Combine(DataDir, name);
+                if (File.Exists(src)) File.Copy(src, Path.Combine(newFolder, name), true);
+            }
+            if (Directory.Exists(FilesDir))
+            {
+                foreach (string f in Directory.GetFiles(FilesDir))
+                    File.Copy(f, Path.Combine(targetFiles, Path.GetFileName(f)), true);
+            }
+            // verification : le conteneur copie doit s'ouvrir
+            byte[] boxed = File.ReadAllBytes(Path.Combine(newFolder, ContainerName));
+            byte[] plain;
+            if (!AesBox.TryDecrypt(Vault.MasterKey, boxed, out plain))
+                throw new Exception("La verification de la copie a echoue : le dossier cible est-il fiable ?");
+            Boot.DataFolder = newFolder;
+            Boot.Save();
+        }
+
+        // Cle API du conseiller IA : chiffree avec la cle maitresse dans le
+        // conteneur. Les anciennes valeurs en clair sont migrees a la volee.
+        public static string GetAiKey()
+        {
+            string k = Data.Settings.AiKey;
+            if (string.IsNullOrEmpty(k)) return "";
+            string plain = Vault.DecryptString(k);
+            if (string.IsNullOrEmpty(plain)) return k;   // legacy : ancien format clair
+            return plain;
+        }
+
+        public static void SetAiKey(string key)
+        {
+            Data.Settings.AiKey = string.IsNullOrEmpty(key) ? "" : Vault.EncryptString(key);
+        }
+
+        // Remise a zero integrale (admin, double confirmation dans l'UI) :
+        // supprime physiquement fichiers et conteneur puis repart a vide.
+        public static void WipeAllData()
+        {
+            EnsureCan("data.wipe");
+            foreach (PFile f in Data.Files.ToList())
+            {
+                string p = FilePath(f);
+                if (File.Exists(p)) SecureDelete(p);
+            }
+            Data = new AppData();
+            CurrentUser = null;   // remise a zero : reconfiguration au prochain demarrage
+            Save();
+        }
+
+        // ---------------- fichiers chiffres (files/) ----------------
+
+        public static string FilePath(PFile f) { return Path.Combine(FilesDir, f.StorageKey); }
+
+        // Contenu dechiffre en memoire.
+        public static byte[] ReadFileBytes(PFile f)
+        {
+            string path = FilePath(f);
+            if (!File.Exists(path)) return null;
+            byte[] boxed = File.ReadAllBytes(path);
+            if (boxed.Length > 3 && boxed[0] == 'T' && boxed[1] == 'V' && boxed[2] == '1')
+            {
+                return AesBox.Decrypt(Vault.MasterKey, boxed);
+            }
+            return boxed; // fichier clair isole (converti au prochain acces en ecriture)
+        }
+
+        // Image dechiffree pour affichage (l'appelant dispose l'Image).
+        public static Image LoadImage(PFile f)
+        {
+            try
+            {
+                byte[] bytes = ReadFileBytes(f);
+                if (bytes == null || bytes.Length == 0) return null;
+                using (MemoryStream ms = new MemoryStream(bytes))
+                {
+                    return Image.FromStream(ms);
+                }
+            }
+            catch { return null; }
+        }
+
+        // Copie dechiffree temporaire (visionneuse externe, parseurs).
+        // Les fichiers temporaires sont supprimes a la fermeture de l'application.
+        public static string MaterializeFile(PFile f)
+        {
+            byte[] bytes = ReadFileBytes(f);
+            if (bytes == null) return null;
+            string ext = Path.HasExtension(f.StorageKey) ? Path.GetExtension(f.StorageKey) : "";
+            string tmp = Path.Combine(Path.GetTempPath(), "tv_" + f.Id + ext);
+            File.WriteAllBytes(tmp, bytes);
+            _tempFiles.Add(tmp);
+            return tmp;
+        }
+
+        public static void CleanupTempFiles()
+        {
+            foreach (string t in _tempFiles)
+            {
+                try { if (File.Exists(t)) SecureDelete(t); } catch { }
+            }
+            _tempFiles.Clear();
+        }
+
+        // Message utilisateur : boite de dialogue en application, liste
+        // silencieuse en mode test (UiAlerts != null).
+        public static List<string> UiAlerts;
+
+        public static void Alert(string message)
+        {
+            if (UiAlerts != null) { UiAlerts.Add(message); return; }
+            System.Windows.Forms.MessageBox.Show(message, "ToothVibe - donnees",
+                System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
+        }
+
+        // ---------------- mots de passe ----------------
 
         public static string HashPassword(string password)
         {
-            byte[] salt = new byte[16];
-            using (var rng = new RNGCryptoServiceProvider()) rng.GetBytes(salt);
-            return HashPassword(password, salt, 100000);
-        }
-
-        private static string HashPassword(string password, byte[] salt, int iterations)
-        {
-            using (var pbkdf2 = new Rfc2898DeriveBytes(password, salt, iterations))
-            {
-                byte[] hash = pbkdf2.GetBytes(32);
-                return "pbkdf2$" + iterations + "$" + Hex(salt) + "$" + Hex(hash);
-            }
-        }
-
-        private static string Hex(byte[] b)
-        {
-            StringBuilder sb = new StringBuilder(b.Length * 2);
-            foreach (byte x in b) sb.Append(x.ToString("x2"));
-            return sb.ToString();
+            return Pbkdf2.HashPassword(password);
         }
 
         public static bool CheckPassword(string password, string stored)
         {
-            try
-            {
-                string[] parts = stored.Split('$');
-                if (parts.Length != 4 || parts[0] != "pbkdf2") return false;
-                int iterations = int.Parse(parts[1]);
-                byte[] salt = new byte[parts[2].Length / 2];
-                for (int i = 0; i < salt.Length; i++) salt[i] = Convert.ToByte(parts[2].Substring(i * 2, 2), 16);
-                string candidate = HashPassword(password, salt, iterations);
-                return SecureEquals(candidate, stored);
-            }
-            catch { return false; }
+            string upgraded;
+            return Pbkdf2.CheckPassword(password, stored, out upgraded);
         }
 
-        private static bool SecureEquals(string a, string b)
+        // Verifie et, si le format est ancien, retourne le hash mis a jour.
+        public static bool CheckPasswordUpgrade(string password, string stored, out string upgraded)
         {
-            if (a == null || b == null || a.Length != b.Length) return false;
-            int diff = 0;
-            for (int i = 0; i < a.Length; i++) diff |= a[i] ^ b[i];
-            return diff == 0;
+            return Pbkdf2.CheckPassword(password, stored, out upgraded);
         }
 
         public static string PasswordIssue(string pw)
@@ -170,6 +550,7 @@ namespace ToothVibe
 
         public static User CreateUser(string email, string displayName, string role, string password)
         {
+            EnsureCan("user.manage");
             if (FindUser(email) != null) throw new Exception("Cet e-mail est deja utilise.");
             User u = new User();
             u.Id = NewId();
@@ -185,9 +566,9 @@ namespace ToothVibe
         }
 
         public static bool IsAdmin() { return CurrentUser != null && CurrentUser.Role == "admin"; }
-        public static bool CanErase() { return CurrentUser != null && (CurrentUser.Role == "admin" || CurrentUser.Role == "praticien"); }
+        public static bool CanErase() { return Can("patient.erase"); }
 
-        // ---------------- audit ----------------
+        // ---------------- audit (chaine de empreintes) ----------------
 
         public static void Audit(string action, string entityType, string entityId, string summary, string patientId)
         {
@@ -201,12 +582,65 @@ namespace ToothVibe
             e.Summary = summary ?? "";
             e.PatientId = patientId ?? "";
             e.CreatedAt = NowISO();
-            Data.Audit.Add(e);
+            AppendChained(e);
         }
 
         public static void Audit(string action, string entityType, string entityId, string summary)
         {
             Audit(action, entityType, entityId, summary, "");
+        }
+
+        private static void AppendChained(AuditEntry e)
+        {
+            AuditEntry last = Data.Audit.Count > 0 ? Data.Audit[Data.Audit.Count - 1] : null;
+            e.Seq = (last != null ? last.Seq : 0) + 1;
+            e.PrevHash = last != null ? last.Hash : "";
+            e.Hash = AuditHash(e);
+            Data.Audit.Add(e);
+        }
+
+        public static string AuditHash(AuditEntry e)
+        {
+            string canonical = e.Seq + "|" + e.PrevHash + "|" + e.Id + "|" + e.UserId + "|" +
+                e.Action + "|" + e.EntityType + "|" + e.EntityId + "|" + e.Summary + "|" +
+                e.PatientId + "|" + e.CreatedAt;
+            using (SHA256 sha = SHA256.Create())
+            {
+                return Pbkdf2.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes(canonical)));
+            }
+        }
+
+        // Habilite la chaine sur un historique importe sans empreintes.
+        public static void ChainAudit(List<AuditEntry> entries)
+        {
+            List<AuditEntry> list = entries != null ? entries : Data.Audit;
+            string prev = "";
+            int seq = 0;
+            foreach (AuditEntry e in list)
+            {
+                seq++;
+                e.Seq = seq;
+                e.PrevHash = prev;
+                e.Hash = AuditHash(e);
+                prev = e.Hash;
+            }
+        }
+
+        // Verifie l'integralite de la chaine d'audit. Renvoie true si intacte.
+        public static bool VerifyAuditChain(out int brokenAt)
+        {
+            brokenAt = -1;
+            string prev = "";
+            foreach (AuditEntry e in Data.Audit)
+            {
+                if (!string.IsNullOrEmpty(e.Hash))
+                {
+                    if (e.PrevHash != prev) { brokenAt = e.Seq; return false; }
+                    if (AuditHash(e) != e.Hash) { brokenAt = e.Seq; return false; }
+                    prev = e.Hash;
+                }
+            }
+            return true;
         }
 
         public static List<AuditEntry> AuditForPatient(string patientId)
@@ -228,6 +662,7 @@ namespace ToothVibe
 
         public static Patient SavePatient(Patient p)
         {
+            EnsureCan("patient.write");
             bool isNew = string.IsNullOrEmpty(p.Id);
             if (isNew)
             {
@@ -263,22 +698,71 @@ namespace ToothVibe
             }).ToList();
         }
 
-        public static void ErasePatient(Patient p)
+        // Effacement RGPD integral : identites, odontogramme, actes, devis,
+        // fichiers (physiquement, securise), historique IA. Il ne reste qu'une
+        // entree d'audit anonymisee. Renvoie le nombre de fichiers effaces.
+        public static int ErasePatient(Patient p)
         {
-            foreach (PFile f in Data.Files.Where(f => f.PatientId == p.Id).ToList())
+            EnsureCan("patient.erase");
+            string patientId = p.Id;
+            int filesDeleted = 0;
+
+            // fichiers physiques + metadonnees
+            foreach (PFile f in Data.Files.Where(f => f.PatientId == patientId).ToList())
             {
-                try { string path = Path.Combine(FilesDir, f.StorageKey); if (File.Exists(path)) File.Delete(path); } catch { }
+                string path = FilePath(f);
+                if (File.Exists(path)) { SecureDelete(path); filesDeleted++; }
                 Data.Files.Remove(f);
             }
-            int filesDeleted = 0;
+
+            // entities liees
+            List<string> toothIds = Data.Teeth.Where(t => t.PatientId == patientId).Select(t => t.Id).ToList();
+            foreach (ToothRec t in Data.Teeth.Where(t => t.PatientId == patientId).ToList()) Data.Teeth.Remove(t);
+            foreach (SurfaceRec s in Data.Surfaces.Where(s => toothIds.Contains(s.ToothId)).ToList()) Data.Surfaces.Remove(s);
+            foreach (Acte a in Data.Actes.Where(a => a.PatientId == patientId).ToList()) Data.Actes.Remove(a);
+            foreach (Consent c in Data.Consents.Where(c => c.PatientId == patientId).ToList()) Data.Consents.Remove(c);
+            List<string> quoteIds = Data.Quotes.Where(q => q.PatientId == patientId).Select(q => q.Id).ToList();
+            foreach (QuoteLine l in Data.QuoteLines.Where(l => quoteIds.Contains(l.QuoteId)).ToList()) Data.QuoteLines.Remove(l);
+            foreach (Quote q in Data.Quotes.Where(q => q.PatientId == patientId).ToList()) Data.Quotes.Remove(q);
+            foreach (AiRequestLog r in Data.AiRequests.Where(r => r.PatientId == patientId).ToList()) Data.AiRequests.Remove(r);
+
+            // identite : le dossier devient une coquille anonyme (traconabilite du numero efface)
             p.Deleted = true;
             p.Nom = "DOSSIER EFFACE (RGPD)";
             p.Prenom = "";
-            p.NumeroDossier = "EFFACE-" + p.Id.Substring(0, 8);
+            p.NumeroDossier = "EFFACE-" + patientId.Substring(0, 8);
+            p.DateNaissance = "";
+            p.Sexe = "non_renseigne";
+            p.NumeroSecu = "";
             p.Telephone = ""; p.Email = ""; p.Adresse = ""; p.Notes = ""; p.Allergies = ""; p.Alertes = "";
+            p.MedecinTraitant = "";
             p.UpdatedAt = NowISO();
-            Audit("patient.erase", "patient", p.Id, "Effacement RGPD du dossier " + p.NumeroDossier + " (fichiers supprimes)", p.Id);
+
+            Audit("patient.erase", "patient", patientId,
+                "Effacement RGPD integral du dossier " + p.NumeroDossier + " : identite, odontogramme, actes, devis, " +
+                filesDeleted + " fichier(s) supprime(s) de facon securisee.", patientId);
             Save();
+            return filesDeleted;
+        }
+
+        // Garantie zero orphelin : aucun fichier sur disque qui ne soit pas reference.
+        // Renvoie la liste des orphelins supprimes.
+        public static List<string> SweepOrphanFiles()
+        {
+            List<string> removed = new List<string>();
+            if (!Directory.Exists(FilesDir)) return removed;
+            HashSet<string> known = new HashSet<string>(Data.Files.Select(f => f.StorageKey), StringComparer.OrdinalIgnoreCase);
+            foreach (string path in Directory.GetFiles(FilesDir))
+            {
+                string name = Path.GetFileName(path);
+                if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) { try { File.Delete(path); removed.Add(name); } catch { } continue; }
+                if (!known.Contains(name))
+                {
+                    SecureDelete(path);
+                    removed.Add(name);
+                }
+            }
+            return removed;
         }
 
         public static int PatientAge(Patient p)
@@ -300,6 +784,7 @@ namespace ToothVibe
 
         public static void SetConsent(string patientId, string type, bool granted)
         {
+            EnsureCan("consent.write");
             Consent c = GetConsent(patientId, type);
             if (c == null)
             {
@@ -337,6 +822,7 @@ namespace ToothVibe
 
         public static void SaveTooth(ToothRec t, string patientId)
         {
+            EnsureCan("acte.write");
             Audit("tooth.update", "tooth", t.Id, "Dent " + t.Fdi + " : " + Labels.Presence(t.Presence), patientId);
             Save();
         }
@@ -359,6 +845,7 @@ namespace ToothVibe
 
         public static void SaveSurface(SurfaceRec s, string patientId, int fdi)
         {
+            EnsureCan("acte.write");
             string detail = s.Caries ? " : carie (saisie praticien)" : (string.IsNullOrEmpty(s.Restauration) ? " : saine" : " : restauration " + s.Restauration);
             Audit("surface.update", "surface", s.Id, "Dent " + fdi + " face " + s.Surface + detail, patientId);
             Save();
@@ -371,6 +858,7 @@ namespace ToothVibe
 
         public static Acte SaveActe(Acte a)
         {
+            EnsureCan("acte.write");
             bool isNew = string.IsNullOrEmpty(a.Id);
             if (string.IsNullOrEmpty(a.Libelle)) throw new Exception("Le libelle de l'acte est obligatoire.");
             if (isNew) { a.Id = NewId(); a.CreatedAt = NowISO(); Data.Actes.Add(a); }
@@ -382,6 +870,7 @@ namespace ToothVibe
 
         public static void DeleteActe(Acte a)
         {
+            EnsureCan("acte.delete");
             Data.Actes.Remove(a);
             Audit("acte.delete", "acte", a.Id, "Suppression de l'acte : " + a.Libelle, a.PatientId);
             Save();
@@ -389,10 +878,9 @@ namespace ToothVibe
 
         // ---------------- fichiers ----------------
 
-        public static string FilePath(PFile f) { return Path.Combine(FilesDir, f.StorageKey); }
-
         public static PFile SaveFile(string patientId, string kind, string originalName, string sourcePath, byte[] bytes)
         {
+            EnsureCan("file.write");
             PFile f = new PFile();
             f.Id = NewId();
             f.PatientId = patientId;
@@ -404,7 +892,8 @@ namespace ToothVibe
             f.CreatedAt = NowISO();
             f.CapturedAt = Today();
             if (bytes == null) bytes = File.ReadAllBytes(sourcePath);
-            File.WriteAllBytes(Path.Combine(FilesDir, f.StorageKey), bytes);
+            byte[] boxed = AesBox.Encrypt(Vault.MasterKey, bytes);
+            AtomicWrite(Path.Combine(FilesDir, f.StorageKey), boxed);
             Data.Files.Add(f);
             Audit("file.upload", "file", f.Id, "Import : " + f.OriginalName + " (" + kind + ")", patientId);
             Save();
@@ -416,13 +905,16 @@ namespace ToothVibe
 
         public static void UpdateFile(PFile f, string patientId)
         {
+            EnsureCan("file.write");
             Audit("file.update", "file", f.Id, "Mise a jour de " + f.OriginalName, patientId);
             Save();
         }
 
         public static void DeleteFile(PFile f)
         {
-            try { string p = FilePath(f); if (File.Exists(p)) File.Delete(p); } catch { }
+            EnsureCan("file.delete");
+            string p = FilePath(f);
+            if (File.Exists(p)) SecureDelete(p);
             Data.Files.Remove(f);
             Audit("file.delete", "file", f.Id, "Suppression du fichier " + f.OriginalName, f.PatientId);
             Save();
@@ -443,6 +935,7 @@ namespace ToothVibe
 
         public static void AddMovement(StockItem item, StockLot lot, int delta, string reason, string note)
         {
+            EnsureCan("stock.write");
             StockMovement m = new StockMovement();
             m.Id = NewId(); m.ItemId = item.Id; m.LotId = lot != null ? lot.Id : "";
             m.Delta = delta; m.Reason = reason;
@@ -458,6 +951,40 @@ namespace ToothVibe
 
         public static List<Supplier> Suppliers() { return Data.Suppliers.Where(s => s.Actif).OrderBy(s => s.Nom).ToList(); }
 
+        public static void SaveSupplier(Supplier s, bool isNew)
+        {
+            EnsureCan("supplier.write");
+            if (isNew)
+            {
+                if (string.IsNullOrEmpty(s.Id)) s.Id = NewId();
+                s.Actif = true;
+                Data.Suppliers.Add(s);
+                Audit("supplier.create", "supplier", s.Id, "Fournisseur cree : " + s.Nom);
+            }
+            else
+            {
+                Audit("supplier.update", "supplier", s.Id, "Fournisseur modifie : " + s.Nom);
+            }
+            Save();
+        }
+
+        // Acces fournisseur (identifiants web chiffres dans le conteneur) :
+        // demande le mot de passe de la session avant affichage.
+        public static SupplierVaultData GetSupplierVault(Supplier s)
+        {
+            if (string.IsNullOrEmpty(s.VaultBlob)) return null;
+            string json = Vault.DecryptString(s.VaultBlob);
+            if (string.IsNullOrEmpty(json)) return null;
+            try { return _json.Deserialize<SupplierVaultData>(json); }
+            catch { return null; }
+        }
+
+        public static void SetSupplierVault(Supplier s, SupplierVaultData v)
+        {
+            EnsureCan("supplier.write");
+            s.VaultBlob = v == null ? "" : Vault.EncryptString(_json.Serialize(v));
+        }
+
         // ---------------- devis ----------------
 
         public static List<Quote> Quotes() { return Data.Quotes.OrderByDescending(q => q.CreatedAt).ToList(); }
@@ -469,14 +996,15 @@ namespace ToothVibe
         {
             int year = DateTime.Now.Year;
             int n;
-            if (!Data.QuoteSeq.TryGetValue(year, out n)) n = 0;
+            if (!Data.QuoteSeq.TryGetValue(year.ToString(), out n)) n = 0;
             n++;
-            Data.QuoteSeq[year] = n;
+            Data.QuoteSeq[year.ToString()] = n;
             return "DV-" + year + "-" + n.ToString("00000");
         }
 
         public static Quote SaveQuote(Quote q, List<QuoteLine> lines)
         {
+            EnsureCan("quote.write");
             bool isNew = string.IsNullOrEmpty(q.Id);
             if (!isNew)
             {
@@ -499,7 +1027,6 @@ namespace ToothVibe
                 Data.Quotes.Add(q);
             }
             q.UpdatedAt = NowISO();
-            // remplace les lignes
             foreach (QuoteLine old in Data.QuoteLines.Where(l => l.QuoteId == q.Id).ToList()) Data.QuoteLines.Remove(old);
             int pos = 0;
             if (lines != null)
@@ -521,6 +1048,7 @@ namespace ToothVibe
 
         public static void SetQuoteStatus(Quote q, string status)
         {
+            EnsureCan("quote.write");
             q.Status = status;
             if (status == "envoye" || status == "accepte") { if (string.IsNullOrEmpty(q.IssuedAt)) q.IssuedAt = NowISO(); }
             q.UpdatedAt = NowISO();
@@ -530,6 +1058,7 @@ namespace ToothVibe
 
         public static Quote DuplicateQuote(Quote q)
         {
+            EnsureCan("quote.write");
             Quote copy = new Quote();
             copy.PatientId = q.PatientId;
             copy.Objet = q.Objet;
@@ -546,10 +1075,51 @@ namespace ToothVibe
             return SaveQuote(copy, lines);
         }
 
-        // ---------------- export dossier ----------------
+        // ---------------- export RGPD (JSON + resume PDF + fichiers dans un zip) ----------------
+
+        public static string ExportPatientZip(Patient p, string zipPath)
+        {
+            EnsureCan("export");
+            ZipWriter zip = new ZipWriter(zipPath);
+            try
+            {
+                Dictionary<string, object> bundle = new Dictionary<string, object>();
+                bundle["format"] = "toothvibe.export";
+                bundle["version"] = 2;
+                bundle["exported_at"] = NowISO();
+                bundle["patient"] = p;
+                bundle["consents"] = Data.Consents.Where(c => c.PatientId == p.Id).ToList();
+                bundle["teeth"] = Data.Teeth.Where(t => t.PatientId == p.Id).ToList();
+                List<string> toothIds = Data.Teeth.Where(t => t.PatientId == p.Id).Select(t => t.Id).ToList();
+                bundle["surfaces"] = Data.Surfaces.Where(s => toothIds.Contains(s.ToothId)).ToList();
+                bundle["actes"] = Data.Actes.Where(a => a.PatientId == p.Id).ToList();
+                bundle["quotes"] = Data.Quotes.Where(q => q.PatientId == p.Id).ToList();
+                bundle["quote_lines"] = Data.QuoteLines.Where(l => Data.Quotes.Any(q => q.Id == l.QuoteId && q.PatientId == p.Id)).ToList();
+                bundle["ai_history"] = Data.AiRequests.Where(r => r.PatientId == p.Id).ToList();
+                List<Dictionary<string, object>> files = new List<Dictionary<string, object>>();
+                foreach (PFile f in FilesFor(p.Id))
+                {
+                    byte[] plain = ReadFileBytes(f);
+                    if (plain != null) zip.Add("fichiers/" + f.StorageKey, plain);
+                    Dictionary<string, object> fm = new Dictionary<string, object>();
+                    fm["meta"] = f;
+                    files.Add(fm);
+                }
+                bundle["files"] = files;
+                zip.Add("dossier.json", Encoding.UTF8.GetBytes(_json.Serialize(bundle)));
+                zip.Add("resume.pdf", PatientPdf.Summarize(p));
+            }
+            finally { zip.Close(); }
+            Audit("patient.export", "patient", p.Id, "Export RGPD du dossier " + p.NumeroDossier + " (archive zip avec donnees dechiffrees)", p.Id);
+            Save();
+            return zipPath;
+        }
+
+        // ---------------- export dossier (compatibilite) ----------------
 
         public static string ExportPatient(Patient p, string targetDir)
         {
+            EnsureCan("export");
             string safe = (p.Nom + "_" + p.Prenom + "_" + p.NumeroDossier).Replace(" ", "_");
             foreach (char c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c, '-');
             string folder = Path.Combine(targetDir, "ToothVibe_" + safe);
@@ -559,20 +1129,21 @@ namespace ToothVibe
 
             Dictionary<string, object> bundle = new Dictionary<string, object>();
             bundle["format"] = "toothvibe.export";
-            bundle["version"] = 1;
+            bundle["version"] = 2;
             bundle["exported_at"] = NowISO();
             bundle["patient"] = p;
             bundle["consents"] = Data.Consents.Where(c => c.PatientId == p.Id).ToList();
             bundle["teeth"] = Data.Teeth.Where(t => t.PatientId == p.Id).ToList();
-            bundle["surfaces"] = Data.Surfaces.Where(s => Data.Teeth.Any(t => t.Id == s.ToothId && t.PatientId == p.Id)).ToList();
+            List<string> toothIds = Data.Teeth.Where(t => t.PatientId == p.Id).Select(t => t.Id).ToList();
+            bundle["surfaces"] = Data.Surfaces.Where(s => toothIds.Contains(s.ToothId)).ToList();
             bundle["actes"] = Data.Actes.Where(a => a.PatientId == p.Id).ToList();
             bundle["quotes"] = Data.Quotes.Where(q => q.PatientId == p.Id).ToList();
             bundle["quote_lines"] = Data.QuoteLines.Where(l => Data.Quotes.Any(q => q.Id == l.QuoteId && q.PatientId == p.Id)).ToList();
             List<Dictionary<string, object>> files = new List<Dictionary<string, object>>();
             foreach (PFile f in FilesFor(p.Id))
             {
-                string dest = Path.Combine(filesFolder, f.StorageKey);
-                if (File.Exists(FilePath(f))) File.Copy(FilePath(f), dest, true);
+                byte[] plain = ReadFileBytes(f);
+                if (plain != null) File.WriteAllBytes(Path.Combine(filesFolder, f.StorageKey), plain);
                 Dictionary<string, object> fm = new Dictionary<string, object>();
                 fm["meta"] = f;
                 files.Add(fm);
@@ -580,9 +1151,19 @@ namespace ToothVibe
             bundle["files"] = files;
             string json = _json.Serialize(bundle);
             File.WriteAllText(Path.Combine(folder, "dossier.json"), json, Encoding.UTF8);
+            File.WriteAllBytes(Path.Combine(folder, "resume.pdf"), PatientPdf.Summarize(p));
             Audit("patient.export", "patient", p.Id, "Export du dossier " + p.NumeroDossier, p.Id);
             Save();
             return folder;
         }
+    }
+
+    // Identifiants d'acces d'un fournisseur (stockes chiffres dans le conteneur).
+    public class SupplierVaultData
+    {
+        public string Login = "";
+        public string Password = "";
+        public string PortalUrl = "";
+        public string Notes = "";
     }
 }
