@@ -649,6 +649,35 @@ namespace ToothVibe
         public static bool IsAdmin() { return CurrentUser != null && CurrentUser.Role == "admin"; }
         public static bool CanErase() { return Can("patient.erase"); }
 
+        // Creation du PREMIER compte administrateur, uniquement pendant la
+        // premiere installation : refuse des qu'un utilisateur existe
+        // (actif ou non). Ouvre la session et journalise l'evenement.
+        // Partout ailleurs, CreateUser exige le role administrateur.
+        public static User CreateInitialAdmin(string email, string displayName, string password)
+        {
+            if (Data.Users == null) Data.Users = new List<User>();
+            if (Data.Users.Count > 0)
+                throw new Exception("La creation du premier administrateur n'est possible qu'aucun compte n'existe.");
+            string issue = PasswordIssue(password);
+            if (issue != null) throw new Exception("Mot de passe trop faible : " + issue);
+            if (string.IsNullOrEmpty((displayName ?? "").Trim())) throw new Exception("Le nom affiche est obligatoire.");
+            if (string.IsNullOrEmpty((email ?? "").Trim())) throw new Exception("L'e-mail est obligatoire.");
+            User u = new User();
+            u.Id = NewId();
+            u.Email = (email ?? "").Trim().ToLowerInvariant();
+            u.DisplayName = (displayName ?? "").Trim();
+            u.Role = "admin";
+            u.PasswordHash = HashPassword(password);
+            u.Active = true;
+            Data.Users.Add(u);
+            Save();
+            CurrentUser = u;   // ouvre la session
+            Audit("user.create", "user", u.Id,
+                "Creation du compte administrateur initial " + u.DisplayName + " (premiere installation)");
+            Save();
+            return u;
+        }
+
         // ---------------- audit (chaine de empreintes) ----------------
 
         public static void Audit(string action, string entityType, string entityId, string summary, string patientId)

@@ -276,6 +276,7 @@ namespace ToothVibe
             f.Text = "Phrase de recuperation";
             f.Size = new Size(520, 300);
             f.StartPosition = FormStartPosition.CenterParent;
+            f.AutoScaleMode = AutoScaleMode.Dpi;
             f.ShowInTaskbar = false;
             f.Font = new Font("Segoe UI", 9.5f);
             f.BackColor = Theme.Bg;
@@ -419,6 +420,7 @@ namespace ToothVibe
             f.Text = "Restaurer une sauvegarde";
             f.Size = new Size(640, 380);
             f.StartPosition = FormStartPosition.CenterParent;
+            f.AutoScaleMode = AutoScaleMode.Dpi;
             f.ShowInTaskbar = false;
             f.Font = new Font("Segoe UI", 9.5f);
             f.BackColor = Theme.Bg;
@@ -755,6 +757,7 @@ namespace ToothVibe
             Text = "Nouveau utilisateur";
             Size = new Size(430, 350);
             StartPosition = FormStartPosition.CenterParent;
+            AutoScaleMode = AutoScaleMode.Dpi;
             ShowInTaskbar = false;
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Theme.Bg;
@@ -838,6 +841,7 @@ namespace ToothVibe
             MinimizeBox = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
+            AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Theme.Bg;
             ClientSize = new Size(440, 220);

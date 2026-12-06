@@ -127,7 +127,7 @@ Le script compile l'application (`app.rsp`, C# 5 / WinForms / .NET Framework 4,
 tests (`tests.rsp`), le guide PDF et l'outil éditeur de licences, puis signe
 facultativement avec `signtool` si `TV_SIGN_CERT` est défini.
 
-### Tests automatiques (247 assertions)
+### Tests automatiques (271 assertions)
 
 ```
 dist\ToothVibe.Tests.exe

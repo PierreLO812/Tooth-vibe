@@ -102,6 +102,7 @@ namespace ToothVibe
                 f.Text = "Fichiers non importes (" + errors.Count + ")";
                 f.Size = new Size(560, 340);
                 f.StartPosition = FormStartPosition.CenterParent;
+                f.AutoScaleMode = AutoScaleMode.Dpi;
                 f.Font = new Font("Segoe UI", 9.5f);
                 f.ShowInTaskbar = false;
                 TextBox t = new TextBox();
@@ -127,6 +128,7 @@ namespace ToothVibe
                 ask.Text = "Ouverture du scan";
                 ask.Size = new Size(430, 170);
                 ask.StartPosition = FormStartPosition.CenterParent;
+                ask.AutoScaleMode = AutoScaleMode.Dpi;
                 ask.ShowInTaskbar = false;
                 ask.Font = new Font("Segoe UI", 9.5f);
                 ask.BackColor = Theme.Bg;
@@ -162,6 +164,7 @@ namespace ToothVibe
             f.Text = fdi > 0 ? "Nouvel acte - dent " + fdi : "Nouvel acte";
             f.Size = new Size(470, 380);
             f.StartPosition = FormStartPosition.CenterParent;
+            f.AutoScaleMode = AutoScaleMode.Dpi;
             f.ShowInTaskbar = false;
             f.Font = new Font("Segoe UI", 9.5f);
             f.BackColor = Theme.Bg;
@@ -252,6 +255,7 @@ namespace ToothVibe
             Text = "ToothVibe - " + Store.Data.Settings.RaisonSociale;
             MinimumSize = new Size(1180, 720);
             StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Theme.Bg;
 
@@ -711,6 +715,7 @@ namespace ToothVibe
             Text = "A propos de ToothVibe";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
+            AutoScaleMode = AutoScaleMode.Dpi;
             MaximizeBox = false; MinimizeBox = false;
             ClientSize = new Size(520, 430);
             Font = new Font("Segoe UI", 9.5f);

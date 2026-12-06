@@ -23,7 +23,7 @@ static class MakeGuide
         List<L> lines = new List<L>();
 
         lines.Add(new L("Guide utilisateur ToothVibe", 20, true));
-        lines.Add(new L("Logiciel de gestion de cabinet dentaire - version 1.0.1", 11, false));
+        lines.Add(new L("Logiciel de gestion de cabinet dentaire - version 1.0.2", 11, false));
         lines.Add(new L("", 10, false));
         lines.Add(new L("Ce guide décrit l'installation, le premier lancement et les gestes du quotidien.", 10, false));
         lines.Add(new L("", 12, false));
@@ -155,7 +155,7 @@ static class MakeGuide
             int contentId = pageId + 1;
             StringBuilder content = new StringBuilder();
             string m = margin.ToString("0.##", inv);
-            content.Append("BT /F1 8 Tf " + m + " " + (pageH - margin + 16).ToString("0.##", inv) + " Td (Guide utilisateur ToothVibe 1.0.1) Tj ET\r\n");
+            content.Append("BT /F1 8 Tf " + m + " " + (pageH - margin + 16).ToString("0.##", inv) + " Td (Guide utilisateur ToothVibe 1.0.2) Tj ET\r\n");
             content.Append("0.7 w " + m + " " + (pageH - margin + 12).ToString("0.##", inv) + " m " +
                 (pageW - margin).ToString("0.##", inv) + " " + (pageH - margin + 12).ToString("0.##", inv) + " l S\r\n");
             float yCursor = pageH - margin;

@@ -224,6 +224,7 @@ namespace ToothVibe
             f.Text = "Liste a commander";
             f.Size = new Size(640, 480);
             f.StartPosition = FormStartPosition.CenterParent;
+            f.AutoScaleMode = AutoScaleMode.Dpi;
             f.Font = new Font("Segoe UI", 9.5f);
             TextBox t = new TextBox();
             t.Multiline = true;
@@ -276,6 +277,7 @@ namespace ToothVibe
             Text = _isNew ? "Nouvel article" : "Article : " + item.Nom;
             Size = new Size(780, 600);
             StartPosition = FormStartPosition.CenterParent;
+            AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Theme.Bg;
             ShowInTaskbar = false;
@@ -467,6 +469,7 @@ namespace ToothVibe
             f.Text = reason == "entree" ? "Entree de stock" : reason == "sortie" ? "Sortie de stock" : "Ajustement";
             f.Size = new Size(420, 300);
             f.StartPosition = FormStartPosition.CenterParent;
+            f.AutoScaleMode = AutoScaleMode.Dpi;
             f.ShowInTaskbar = false;
             f.Font = new Font("Segoe UI", 9.5f);
             f.BackColor = Theme.Bg;
@@ -609,6 +612,7 @@ namespace ToothVibe
             Text = "Lot " + lot.LotCode;
             Size = new Size(380, 210);
             StartPosition = FormStartPosition.CenterParent;
+            AutoScaleMode = AutoScaleMode.Dpi;
             ShowInTaskbar = false;
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Theme.Bg;

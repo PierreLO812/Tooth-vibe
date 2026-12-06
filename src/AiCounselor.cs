@@ -34,6 +34,7 @@ namespace ToothVibe
             Text = _patient != null ? "Conseiller IA - " + _patient.FullName() : "Aide ToothVibe (logiciel)";
             Size = new Size(760, 620);
             StartPosition = FormStartPosition.CenterParent;
+            AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Theme.Bg;
             ShowInTaskbar = false;
@@ -172,6 +173,7 @@ namespace ToothVibe
             preview.Text = "Apercu avant envoi - verification obligatoire";
             preview.Size = new Size(700, 560);
             preview.StartPosition = FormStartPosition.CenterParent;
+            preview.AutoScaleMode = AutoScaleMode.Dpi;
             preview.Font = new Font("Segoe UI", 9.5f);
             preview.BackColor = Theme.Bg;
             Label url = Ui.Caption("Destinataire : " + s.AiBaseUrl.TrimEnd('/') + "/chat/completions  (modele : " + s.AiModel + ")", false, 9);

@@ -225,6 +225,7 @@ namespace ToothVibe
                     f.Text = "Rapport d'import";
                     f.Size = new Size(520, 360);
                     f.StartPosition = FormStartPosition.CenterParent;
+                    f.AutoScaleMode = AutoScaleMode.Dpi;
                     f.Font = new Font("Segoe UI", 9.5f);
                     f.ShowInTaskbar = false;
                     Label l = Ui.Caption(msg + " " + errors.Count + " ligne(s) en erreur :", true, 10);
@@ -291,6 +292,7 @@ namespace ToothVibe
             Text = existing != null ? "Modifier le dossier de " + existing.FullName() : "Nouveau patient";
             Size = new Size(560, 640);
             StartPosition = FormStartPosition.CenterParent;
+            AutoScaleMode = AutoScaleMode.Dpi;
             ShowInTaskbar = false;
             MaximizeBox = false;
             Font = new Font("Segoe UI", 9.5f);
@@ -718,7 +720,9 @@ namespace ToothVibe
                         (orphans.Count > 0 ? ", " + orphans.Count + " fichier(s) orphelin(s) nettoyes" : "") + ").");
                     // RGPD : les archives chiffrees creees avant l'effacement
                     // contiennent encore le dossier : avertissement obligatoire.
-                    List<BackupInfo> stale = BackupEngine.BackupsBefore(BackupEngine.TargetFolder(), eraseUtc.AddSeconds(-2));
+                    // Marge +2 s : toute archive existant a l'instant de
+                    // l'effacement est listee (securite maximale).
+                    List<BackupInfo> stale = BackupEngine.BackupsBefore(BackupEngine.TargetFolder(), eraseUtc.AddSeconds(2));
                     if (stale.Count > 0)
                         WarnStaleBackups(_patient.FullName(), stale);
                     _host.NavTo("patients");
@@ -751,6 +755,7 @@ namespace ToothVibe
                 f.Text = "ToothVibe - archives anterieures a l'effacement";
                 f.FormBorderStyle = FormBorderStyle.FixedDialog;
                 f.StartPosition = FormStartPosition.CenterParent;
+                f.AutoScaleMode = AutoScaleMode.Dpi;
                 f.MinimizeBox = false;
                 f.MaximizeBox = false;
                 f.ShowInTaskbar = false;
@@ -950,6 +955,7 @@ namespace ToothVibe
                     f.Text = "Comparatif de scans";
                     f.Size = new Size(440, 200);
                     f.StartPosition = FormStartPosition.CenterParent;
+                    f.AutoScaleMode = AutoScaleMode.Dpi;
                     f.Font = new Font("Segoe UI", 9.5f);
                     f.ShowInTaskbar = false;
                     f.BackColor = Theme.Bg;

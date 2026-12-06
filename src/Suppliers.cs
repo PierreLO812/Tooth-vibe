@@ -167,6 +167,7 @@ namespace ToothVibe
             Text = s != null ? "Fournisseur : " + s.Nom : "Nouveau fournisseur";
             Size = new Size(520, 560);
             StartPosition = FormStartPosition.CenterParent;
+            AutoScaleMode = AutoScaleMode.Dpi;
             ShowInTaskbar = false;
             MaximizeBox = false;
             Font = new Font("Segoe UI", 9.5f);
@@ -288,6 +289,7 @@ namespace ToothVibe
             Text = "Acces : " + s.Nom;
             Size = new Size(480, 380);
             StartPosition = FormStartPosition.CenterParent;
+            AutoScaleMode = AutoScaleMode.Dpi;
             ShowInTaskbar = false;
             MaximizeBox = false;
             Font = new Font("Segoe UI", 9.5f);

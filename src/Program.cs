@@ -147,6 +147,7 @@ namespace ToothVibe
             Text = "ToothVibe - phrase de recuperation";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.Dpi;
             MaximizeBox = false; MinimizeBox = false;
             ClientSize = new Size(480, 210);
             Font = new Font("Segoe UI", 9.5f);
@@ -210,22 +211,32 @@ namespace ToothVibe
             Text = "ToothVibe - premiere utilisation";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.Dpi;
             MaximizeBox = false;
-            ClientSize = new Size(560, 500);
+            AutoScaleMode = AutoScaleMode.Dpi;   // mise a l'echelle 125-150 % correcte
+            ClientSize = new Size(640, 560);
+            MinimumSize = new Size(620, 540);    // jamais plus etroit que la mise en page
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Theme.Bg;
 
             Panel header = new Panel();
             header.Dock = DockStyle.Top;
-            header.Height = 84;
+            header.Height = 92;
             header.BackColor = Theme.Primary;
             header.Paint += delegate(object s, PaintEventArgs e)
             {
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 string title = "Bienvenue dans ToothVibe";
                 string sub = "Configuration en 3 etapes - moins de 5 minutes. Vos donnees restent sur ce poste, chiffrees.";
-                TextRenderer.DrawText(e.Graphics, title, new Font("Segoe UI", 16f, FontStyle.Bold), new Rectangle(20, 10, 520, 40), Color.White);
-                TextRenderer.DrawText(e.Graphics, sub, new Font("Segoe UI", 9f), new Rectangle(20, 48, 520, 30), Color.FromArgb(197, 225, 235));
+                Font fTitle = new Font("Segoe UI", 16f, FontStyle.Bold);
+                Font fSub = new Font("Segoe UI", 9f);
+                // largeurs calculees sur la fenetre reelle : plus de texte coupe
+                Rectangle rTitle = new Rectangle(24, 8, header.Width - 48, 42);
+                Rectangle rSub = new Rectangle(24, 46, header.Width - 48, 40);
+                TextRenderer.DrawText(e.Graphics, title, fTitle, rTitle, Color.White,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+                TextRenderer.DrawText(e.Graphics, sub, fSub, rSub, Color.FromArgb(197, 225, 235),
+                    TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak);
             };
             Controls.Add(header);
 
@@ -252,7 +263,7 @@ namespace ToothVibe
             _step = 0;
             _body.Controls.Clear();
             _hint = Ui.Muted("Les champs marques * sont obligatoires. Ces informations figureront sur vos devis.");
-            _hint.Dock = DockStyle.Top;
+            _hint.Dock = DockStyle.Top;   // AutoSize : retour a la ligne sur la largeur disponible
             _body.Controls.Add(_hint);
 
             Label gap = Ui.Muted("");
@@ -270,9 +281,9 @@ namespace ToothVibe
             t.Dock = DockStyle.Top;
             t.ColumnCount = 2;
             t.RowCount = 5;
+            t.AutoSize = true;   // hauteur calculee, jamais coupee en DPI eleve
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38f));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62f));
-            t.Height = 210;
 
             AddField(t, "Raison sociale du cabinet *", _rs);
             AddField(t, "SIRET", _siret);
@@ -309,9 +320,9 @@ namespace ToothVibe
             t.Dock = DockStyle.Top;
             t.ColumnCount = 2;
             t.RowCount = 4;
+            t.AutoSize = true;   // hauteur calculee, jamais coupee en DPI eleve
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38f));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62f));
-            t.Height = 170;
             AddField(t, "Nom affiche (ex : Dr Martin) *", _name);
             AddField(t, "E-mail (identifiant) *", _email);
             AddField(t, "Mot de passe *", _pw1);
@@ -345,8 +356,7 @@ namespace ToothVibe
             Label intro = Ui.Muted(
                 "Vos donnees sont chiffrees (AES-256). Ce code de recuperation (120 bits d'alea) permet de rouvrir le coffre si ce poste " +
                 "Windows est remplace ou si les donnees sont deplacees. Il n'est montre qu'une seule fois : recopiez-le ou enregistrez-le maintenant.");
-            intro.Dock = DockStyle.Top;
-            intro.Height = 56;
+            intro.Dock = DockStyle.Top;   // AutoSize : hauteur adaptee, texte retourne a la ligne
             _body.Controls.Add(intro);
 
             TextBox phrase = new TextBox();
@@ -360,12 +370,15 @@ namespace ToothVibe
 
             FlowLayoutPanel btns = new FlowLayoutPanel();
             btns.Dock = DockStyle.Top;
-            btns.Height = 40;
+            btns.AutoSize = true;
             btns.FlowDirection = FlowDirection.RightToLeft;
-            FlatButton copy = FlatButton.SecondaryBtn("Copier la phrase");
-            copy.Click += delegate { try { Clipboard.SetText(_passphrase); Ui.Notify("Phrase copiee."); } catch { } };
+            btns.Padding = new Padding(0, 6, 0, 6);
+            FlatButton copy = FlatButton.SecondaryBtn("Copier le code");
+            copy.AutoSize = true;   // le texte entier reste visible, quel que soit l'echelle
+            copy.Click += delegate { try { Clipboard.SetText(_passphrase); Ui.Notify("Code copie."); } catch { } };
             btns.Controls.Add(copy);
             FlatButton print = FlatButton.SecondaryBtn("Enregistrer dans un fichier...");
+            print.AutoSize = true;
             print.Click += delegate
             {
                 using (SaveFileDialog d = new SaveFileDialog())
@@ -389,7 +402,7 @@ namespace ToothVibe
 
             CheckBox saved = new CheckBox();
             saved.AutoSize = true;
-            saved.Text = "J'ai enregistre cette phrase en lieu sur (imprimee ou sauvegardee hors du poste)";
+            saved.Text = "J'ai enregistre ce code en lieu sur (imprime ou sauvegarde hors du poste)";
             saved.CheckedChanged += delegate { _next.Enabled = saved.Checked; };
             _body.Controls.Add(saved);
             saved.BringToFront();
@@ -475,7 +488,10 @@ namespace ToothVibe
         {
             try
             {
-                User admin = Store.CreateUser(_email.Text, _name.Text, "admin", _pw1.Text);
+                // Premier administrateur : aucun utilisateur n'existe encore,
+                // donc aucune session n'est ouverte. CreateInitialAdmin est
+                // autorisee uniquement dans ce cas et ouvre la session.
+                Store.CreateInitialAdmin(_email.Text, _name.Text, _pw1.Text);
                 Store.Audit("install.wizard", "cabinet", "", "Installation terminee - cabinet " + Store.Data.Settings.RaisonSociale);
                 Store.Save();
                 BackupEngine.MaybeScheduled(DateTime.Now);
@@ -506,6 +522,7 @@ namespace ToothVibe
             Text = "ToothVibe - connexion";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.Dpi;
             MaximizeBox = false; MinimizeBox = false;
             ClientSize = new Size(420, 340);
             Font = new Font("Segoe UI", 9.5f);

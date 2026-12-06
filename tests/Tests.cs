@@ -87,6 +87,8 @@ static class Tests
             TestBackupSchedule();
             TestWriteFailure();
             TestShellWhitelist();
+            TestInitialAdmin();
+            TestWizardRegression();
         }
         catch (Exception ex)
         {
@@ -505,7 +507,10 @@ static class Tests
         Check(liveAuditClean, "RGPD : plus aucune trace nominative dans l'audit vivant");
 
         // --- (1c) archives anterieures a l'effacement detectees ---
-        List<BackupInfo> stale = BackupEngine.BackupsBefore(bdir, eraseUtc);
+        // marge +2 s : toute archive existant a l'instant de l'effacement
+        // est listee, quoi qu'il en soit de la troncature a la seconde
+        DateTime staleLimit = eraseUtc.AddSeconds(2);
+        List<BackupInfo> stale = BackupEngine.BackupsBefore(bdir, staleLimit);
         CheckEq(stale.Count, 2, "RGPD : 2 archives anterieures a l'effacement detectees");
         foreach (BackupInfo b in stale) Check(File.Exists(b.Path), "RGPD : archive anterieure listee existante");
         // preuve du risque : une archive anterieure contient bien le dossier
@@ -518,8 +523,10 @@ static class Tests
         Check(Encoding.UTF8.GetString(staleContainer).Contains("Meyer"), "RGPD : l'archive anterieure contient bien le dossier efface");
         // suppression securisee des archives anterieures
         foreach (BackupInfo b in stale) BackupEngine.SecureDeleteBackup(b.Path);
-        CheckEq(BackupEngine.BackupsBefore(bdir, eraseUtc).Count, 0, "RGPD : plus aucune archive anterieure apres purge");
+        CheckEq(BackupEngine.BackupsBefore(bdir, staleLimit).Count, 0, "RGPD : plus aucune archive anterieure apres purge");
         // sauvegarde propre post-effacement : elle ne doit pas etre comptee
+        // (attente d'une seconde pleine : son horodatage est posterieur a l'effacement)
+        System.Threading.Thread.Sleep(1200);
         string postPath = BackupEngine.CreatePostEraseBackup(bdir);
         Check(File.Exists(postPath), "RGPD : sauvegarde post-effacement creee");
         CheckEq(BackupEngine.BackupsBefore(bdir, eraseUtc).Count, 0, "RGPD : la sauvegarde post-effacement n'est pas anterieure");
@@ -1050,6 +1057,131 @@ static class Tests
         bool refused = false;
         try { Shell.Open("C:\\malware.exe"); } catch (Exception ex) { refused = ex.Message.Contains("refusee"); }
         Check(refused, "Shell : Open refuse un executable avec message clair");
+    }
+
+    // ------------------------------------------------------------------
+    // Premier administrateur : la logique exacte de WizardForm.Finish(),
+    // sans aucune session ouverte (le bug v1.0.1 etait « Aucune session
+    // ouverte. » ici). CreateInitialAdmin doit reussir, ouvrir la session
+    // et ecrire l'audit ; refuse des qu'un compte existe.
+    // ------------------------------------------------------------------
+    static void TestInitialAdmin()
+    {
+        string dir = SetupDir("firstadmin");
+        Vault.CreateNew(dir);
+        Store.DataDir = dir;
+        Store.Data = new AppData();
+        Store.CurrentUser = null;   // aucune session, comme dans l'assistant
+
+        // --- sequence exacte de Finish() ---
+        Store.Data.Settings.RaisonSociale = "Cabinet Premiere Fois";
+        Store.CreateInitialAdmin("dr@test.fr", "Dr Premiere", "MotDePasse123");
+        Store.Audit("install.wizard", "cabinet", "", "Installation terminee - cabinet " + Store.Data.Settings.RaisonSociale);
+        Store.Save();
+        BackupEngine.MaybeScheduled(DateTime.Now);
+
+        CheckEq(Store.Data.Users.Count, 1, "Premier admin : un compte cree");
+        User admin = Store.Data.Users[0];
+        CheckEq(admin.Role, "admin", "Premier admin : role administrateur");
+        CheckEq(admin.Email, "dr@test.fr", "Premier admin : e-mail normalise");
+        Check(Store.CurrentUser == admin, "Premier admin : session ouverte");
+        Check(Store.CheckPassword("MotDePasse123", admin.PasswordHash), "Premier admin : mot de passe verifie");
+        Check(Store.Data.Audit.Exists(e => e.Action == "install.wizard"), "Premier admin : audit d'installation ecrit");
+        int broken;
+        Check(Store.VerifyAuditChain(out broken), "Premier admin : chaine d'audit intacte");
+        Check(BackupEngine.ListBackups(BackupEngine.TargetFolder()).Count > 0, "Premier admin : sauvegarde planifiee creee");
+
+        // relecture disque : tout est persiste
+        Store.Data = new AppData();
+        Store.Load();
+        CheckEq(Store.Data.Users.Count, 1, "Premier admin : compte persiste sur disque");
+        CheckEq(Store.Data.Settings.RaisonSociale, "Cabinet Premiere Fois", "Premier admin : cabinet persiste");
+
+        // refuse des qu'un utilisateur existe (actif...)
+        bool refused = false;
+        try { Store.CreateInitialAdmin("autre@test.fr", "Autre", "MotDePasse456"); }
+        catch (Exception ex) { refused = ex.Message.Contains("premier administrateur"); }
+        Check(refused, "Premier admin : refuse des qu'un compte existe");
+        // ... ou desactive
+        Store.Data.Users[0].Active = false;
+        refused = false;
+        try { Store.CreateInitialAdmin("autre@test.fr", "Autre", "MotDePasse456"); }
+        catch (Exception ex) { refused = ex.Message.Contains("premier administrateur"); }
+        Check(refused, "Premier admin : refuse meme si le compte existant est desactive");
+        Store.Data.Users[0].Active = true;
+
+        // mot de passe faible refuse
+        Store.Data.Users.Clear();
+        Store.Save();
+        bool weak = false;
+        try { Store.CreateInitialAdmin("a@test.fr", "Dr A", "court1"); }
+        catch (Exception ex) { weak = ex.Message.Contains("faible"); }
+        Check(weak, "Premier admin : mot de passe faible refuse");
+        CheckEq(Store.Data.Users.Count, 0, "Premier admin : aucun compte laisse a moitie cree");
+
+        // CreateUser reste protege : sans session, refus (RBAC intact)
+        Store.CurrentUser = null;   // l'admin initial ne compte pas ici
+        bool gated = false;
+        try { Store.CreateUser("x@test.fr", "X", "assistante", "MotDePasse123"); }
+        catch (Exception ex) { gated = ex.Message.Contains("session"); }
+        Check(gated, "Premier admin : CreateUser exige toujours une session");
+    }
+
+    // ------------------------------------------------------------------
+    // Non-regression : l'assistant complet de bout en bout, du dossier
+    // vierge jusqu'a un cabinet utilisable (cabinet, admin, sauvegarde,
+    // relance, connexion, premiere ecriture).
+    // ------------------------------------------------------------------
+    static void TestWizardRegression()
+    {
+        // dossier vierge, comme au tout premier lancement du programme
+        string dir = SetupDir("wizard");
+        string passphrase = Vault.CreateNew(dir);   // Main() cree le coffre
+        Store.DataDir = dir;
+        Store.Data = new AppData();
+        Store.CurrentUser = null;
+
+        // etape 1 : identite du cabinet (ecritures directes, sans session)
+        Store.Data.Settings.RaisonSociale = "Cabinet Sourire";
+        Store.Data.Settings.Siret = "12345678901234";
+        Store.Data.Settings.Email = "contact@cabinet.fr";
+        Store.Data.Settings.Telephone = "01 23 45 67 89";
+        Store.Data.Settings.TvaMode = "franchise";
+
+        // etape 2 : compte administrateur (memes validations que l'assistant)
+        string name = "Dr Martin", email = "dr@cabinet.fr", pw = "Radiologie2024";
+        Check(Store.PasswordIssue(pw) == null, "Assistant : mot de passe accepte par les regles");
+
+        // etape 3 : code de recuperation affiche puis Finish()
+        Check(passphrase != null && passphrase.Length >= 24, "Assistant : code de recuperation genere");
+        Store.CreateInitialAdmin(email, name, pw);
+        Store.Audit("install.wizard", "cabinet", "", "Installation terminee - cabinet " + Store.Data.Settings.RaisonSociale);
+        Store.Save();
+        BackupEngine.MaybeScheduled(DateTime.Now);
+
+        // fin de l'assistant : la session admin est ouverte, MainForm se lance
+        Check(Store.CurrentUser != null && Store.CurrentUser.Role == "admin", "Assistant : session admin ouverte a la fin");
+
+        // fermeture puis relance : rechargement depuis le disque chiffre
+        Store.CurrentUser = null;
+        Store.Data = new AppData();
+        Store.Load();
+        CheckEq(Store.Data.Users.Count, 1, "Assistant : apres relance, un compte persiste");
+        User u = Store.Data.Users[0];
+        CheckEq(u.DisplayName, "Dr Martin", "Assistant : compte relu");
+
+        // LoginForm : mot de passe accepte, faux mot de passe refuse
+        string upgraded;
+        Check(!Store.CheckPasswordUpgrade("fauxmotdepasse", u.PasswordHash, out upgraded), "Assistant : faux mot de passe refuse");
+        Check(Store.CheckPasswordUpgrade(pw, u.PasswordHash, out upgraded) && upgraded == null, "Assistant : connexion reussie apres relance");
+        Store.CurrentUser = u;
+
+        // le cabinet est utilisable : premiere ecriture patient
+        Patient p = new Patient();
+        p.Nom = "Premier"; p.Prenom = "Patient";
+        Store.SavePatient(p);
+        CheckEq(Store.Data.Patients.Count, 1, "Assistant : premiere fiche patient creee apres l'installation");
+        Check(Store.Data.Audit.Exists(e => e.Action == "patient.create"), "Assistant : evenements d'audit posterieurs enregistres");
     }
 
     static bool EqualsBytes(byte[] a, byte[] b)

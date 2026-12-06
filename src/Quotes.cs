@@ -123,6 +123,7 @@ namespace ToothVibe
             f.Text = "Nouveau devis - choisir le patient";
             f.Size = new Size(460, 160);
             f.StartPosition = FormStartPosition.CenterParent;
+            f.AutoScaleMode = AutoScaleMode.Dpi;
             f.ShowInTaskbar = false;
             f.Font = new Font("Segoe UI", 9.5f);
             f.BackColor = Theme.Bg;
@@ -149,6 +150,7 @@ namespace ToothVibe
             f.Text = "Statut du devis " + q.Number;
             f.Size = new Size(420, 170);
             f.StartPosition = FormStartPosition.CenterParent;
+            f.AutoScaleMode = AutoScaleMode.Dpi;
             f.ShowInTaskbar = false;
             f.Font = new Font("Segoe UI", 9.5f);
             f.BackColor = Theme.Bg;
@@ -227,6 +229,7 @@ namespace ToothVibe
             Text = "Devis " + q.Number + " - " + Labels.QuoteStatus(q.Status);
             Size = new Size(860, 680);
             StartPosition = FormStartPosition.CenterParent;
+            AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Theme.Bg;
             ShowInTaskbar = false;

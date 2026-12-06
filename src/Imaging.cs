@@ -807,6 +807,7 @@ namespace ToothVibe
             f.Text = title;
             f.FormBorderStyle = FormBorderStyle.FixedDialog;
             f.StartPosition = FormStartPosition.CenterParent;
+            f.AutoScaleMode = AutoScaleMode.Dpi;
             f.ShowInTaskbar = false;
             f.ClientSize = new Size(380, 130);
             TextBox t = Ui.Input();

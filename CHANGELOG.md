@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.0.2 — Correction du bug bloquant de l'assistant
+
+### Premier lancement
+- **Correction critique** : à la fin de l'assistant de première utilisation, la
+  création du premier compte administrateur échouait avec « Aucune session
+  ouverte. » — impossible de terminer l'installation. Nouvelle méthode
+  `CreateInitialAdmin` : autorisée uniquement quand aucun utilisateur n'existe
+  (actif ou non), elle crée l'administrateur, ouvre la session et journalise
+  l'événement. `CreateUser` garde partout ailleurs l'habilitation
+  `user.manage`.
+- Vérifié de bout en bout : le smoke test automatique pilote l'exécutable réel
+  (boîte d'essai, les trois étapes de l'assistant, boîte de fin, connexion)
+  jusqu'à l'écran principal.
+
+### Mise à l'échelle Windows 125-150 %
+- `AutoScaleMode.Dpi` sur l'assistant et toutes les fenêtres principales
+  (connexion, récupération, fenêtre principale, paramètres, visionneuses,
+  dialogues) : plus de textes coupés.
+- Manifeste `PerMonitorV2` : la mise en page suit la résolution réelle du
+  moniteur.
+- Assistant : largeurs calculées sur la fenêtre réelle (plus de rectangles
+  fixes), tableaux en `AutoSize`, boutons longs (« Copier le code »,
+  « Enregistrer dans un fichier... ») en `AutoSize`, textes longs retournés à
+  la ligne, taille de fenêtre minimale garantie.
+
+### Tests
+- Suite étendue à **271 assertions** : logique exacte de `Finish()` sans
+  session (admin créé, audit, sauvegarde planifiée), refus de
+  `CreateInitialAdmin` dès qu'un compte existe (y compris désactivé) et mot de
+  passe faible, non-régression de l'assistant complet (du dossier vierge à la
+  première fiche patient, en passant par la relance et la connexion).
+- Le test RGPD des archives est rendu déterministe (marge horaire corrigée,
+  aussi dans l'avertissement de l'application).
+
 ## 1.0.1 — Corrections sécurité, RGPD et sauvegardes
 
 ### Effacement RGPD complété

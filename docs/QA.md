@@ -1,7 +1,7 @@
-# QA — liste de contrôle de livraison ToothVibe 1.0.1
+# QA — liste de contrôle de livraison ToothVibe 1.0.2
 
 Chaque livraison exécute cette liste. Résultats ci-dessous : exécution réelle
-du 06/12 (machine de build, Windows, .NET Framework 4 in-box, compilateur csc).
+du 06/12, v1.0.2 (machine de build, Windows, .NET Framework 4 in-box, compilateur csc).
 
 ## 1. Compilation
 
@@ -19,7 +19,7 @@ du 06/12 (machine de build, Windows, .NET Framework 4 in-box, compilateur csc).
 | # | Point de contrôle | Résultat |
 |---|---|---|
 | 2.1 | `dist\ToothVibe.Tests.exe` : code de sortie = 0 | PASS |
-| 2.2 | Total : **247 PASS / 0 FAIL** (rapport `toothvibe_selftest.txt`) | PASS |
+| 2.2 | Total : **271 PASS / 0 FAIL** (rapport `toothvibe_selftest.txt`) | PASS |
 | 2.3 | Chiffrement : aller-retour, IV aléatoire, falsification (chiffre, MAC, troncature), mauvaise clé, 1 Mo | PASS |
 | 2.4 | PBKDF2 : vecteurs RFC (c=1, 2, 4096) conformes à une implémentation de référence, format de stockage, re-hash des anciens hashs | PASS |
 | 2.5 | Coffre : DPAPI + phrase de récupération, changement de phrase, secrets | PASS |
@@ -47,6 +47,19 @@ du 06/12 (machine de build, Windows, .NET Framework 4 in-box, compilateur csc).
 | 3.3 | Fichier v1 en clair chiffré en place (magic TV1) | PASS |
 | 3.4 | Nettoyage `%APPDATA%\ToothVibe` après test (première utilisation propre pour l'utilisateur) | PASS |
 
+## 3b. Smoke test de l'assistant réel (`tools/smoke-wizard.ps1`, v1.0.2)
+
+| # | Point de contrôle | Résultat |
+|---|---|---|
+| 3b.1 | Premier lancement : boîte d'essai affichée puis validée | PASS |
+| 3b.2 | Assistant étape 1 : raison sociale saisie, étape suivante atteinte | PASS |
+| 3b.3 | Assistant étape 2 : administrateur saisi (nom, e-mail, mot de passe masqué + confirmation) | PASS |
+| 3b.4 | Assistant étape 3 : code de récupération confirmé, « Terminer » actif | PASS |
+| 3b.5 | **L'assistant se termine SANS « Aucune session ouverte. »** : boîte de fin d'installation puis fenêtre de connexion | PASS |
+| 3b.6 | Connexion avec le mot de passe créé → écran principal atteint | PASS |
+| 3b.7 | Sur disque : conteneur chiffré, coffre, verrou mono-écrivain, sauvegardes créées | PASS |
+| 3b.8 | Nettoyage `%APPDATA%` après test | PASS |
+
 ## 4. Paire de clés de licence (éditeur)
 
 | # | Point de contrôle | Résultat |
@@ -60,13 +73,15 @@ Les points suivants dépendent d'une session graphique interactive ; ils sont
 couverts par le code et les tests unitaires, mais **non vérifiés au clic** lors
 de cette livraison :
 
-- Parcours complet de l'assistant (3 écrans, copie de la phrase) et création
-  du compte administrateur à la souris ;
+- ~~Parcours complet de l'assistant~~ : **automatisé depuis la v1.0.2**
+  (`tools/smoke-wizard.ps1`, section 3b) ;
 - Impression réelle d'un devis sur imprimante (le rendu A4 est généré et
   vérifié par les tests, pas la sortie papier) ;
 - Dialogue de restauration et de déplacement NAS dans l'interface (la mécanique
   est testée en coulisses) ;
-- Révélation du coffre fournisseur avec minuteur 30 s à l'écran.
+- Rendu visuel à 125-150 % de mise à l'échelle (la mise en page est corrigée
+  et testée au niveau structurel ; un contrôle visuel sur un écran 4K 150 %
+  reste conseillé).
 
 Recommandation : exécuter une fois ces parcours sur un poste de
 démonstration avant la remise client.
