@@ -1,0 +1,12 @@
+# Build outputs and scratch
+*.obj
+*.pdb
+toothvibe_selftest.txt
+_probe.dll
+fixrsp.py
+fixrsp2.py
+mktests.py
+
+# Windows junk
+Thumbs.db
+desktop.ini

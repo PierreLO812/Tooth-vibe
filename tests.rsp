@@ -1,0 +1,14 @@
+/target:winexe
+/out:ToothVibe.Tests.exe
+/win32manifest:ToothVibe.manifest
+/r:System.dll
+/r:System.Core.dll
+/r:System.Drawing.dll
+/r:System.Windows.Forms.dll
+/r:System.Web.Extensions.dll
+/r:System.Xml.dll
+/optimize+
+src\AssemblyInfo.cs
+src\Models.cs
+src\Store.cs
+tests\Tests.cs
