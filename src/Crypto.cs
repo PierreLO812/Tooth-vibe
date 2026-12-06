@@ -397,29 +397,36 @@ namespace ToothVibe
             UnlockedWithPassphrase = false;
         }
 
-        // Phrase lisible : 4 mots + 2 chiffres, generee aleatoirement.
+        // Code de recuperation a haute entropie : 15 octets aleatoires
+        // (120 bits) encodes en base32 lisible (alphabet Crockford, sans
+        // caracteres ambigus I L O U), en 6 groupes de 4 separes par des
+        // tirets. Exemple : 7X4K-M2PQ-A9ZR-3WDH-V6JT-E0B5
         public static string GeneratePassphrase()
         {
-            string[] words = new string[]
-            {
-                "abricot","ancrage","bassine","cabane","calmar","cigogne","citron","coquelicot",
-                "dauphin","eclipse","ecorce","elan","faucon","flamant","gazelle","geode","girafe",
-                "harpe","heron","hibou","isard","joconde","kaki","lama","loutre",
-                "mangue","narval","octave","oryx","panda","papaye","pivert","quartz",
-                "renard","rosace","saule","tapir","tortue","tulipe","vautour","vison","zebre",
-                "ambre","boreal","cascade","dolmen","fjord","granite","iris","jasmin","kayak","opaline"
-            };
-            byte[] rnd = new byte[8];
+            const string alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+            byte[] rnd = new byte[15];
             using (var rng = new RNGCryptoServiceProvider()) rng.GetBytes(rnd);
             StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < 4; i++)
+            int bitBuf = 0, bitCount = 0;
+            foreach (byte b in rnd)
             {
-                int idx = (rnd[i] << 8 | rnd[i + 4]) % words.Length;
-                if (i > 0) sb.Append('-');
-                sb.Append(words[idx]);
+                bitBuf = (bitBuf << 8) | b;
+                bitCount += 8;
+                while (bitCount >= 5)
+                {
+                    sb.Append(alphabet[(bitBuf >> (bitCount - 5)) & 0x1F]);
+                    bitCount -= 5;
+                }
             }
-            sb.Append('-').Append((rnd[5] % 90 + 10).ToString()).Append((rnd[6] % 90 + 10).ToString());
-            return sb.ToString();
+            if (bitCount > 0) sb.Append(alphabet[(bitBuf << (5 - bitCount)) & 0x1F]);
+            string code = sb.ToString();   // 24 caracteres = 120 bits
+            StringBuilder grouped = new StringBuilder();
+            for (int i = 0; i < code.Length; i++)
+            {
+                if (i > 0 && i % 4 == 0) grouped.Append('-');
+                grouped.Append(code[i]);
+            }
+            return grouped.ToString();
         }
 
         // Petit coffre pour secrets applicatifs (cle IA, acces fournisseurs) :

@@ -142,7 +142,7 @@ namespace ToothVibe
                     string p = BackupEngine.CreateBackup(BackupEngine.TargetFolder(), "manual");
                     BackupEngine.Rotate(BackupEngine.TargetFolder());
                     Store.Audit("backup.manual", "cabinet", "", "Sauvegarde chiffree manuelle creee");
-                    Store.Save();
+                    Store.SaveSettings();
                     RefreshBackupLabel();
                     Ui.Notify("Sauvegarde chiffree creee.");
                 }
@@ -199,14 +199,18 @@ namespace ToothVibe
                 if (_users.SelectedRows.Count == 0) { Ui.Notify("Selectionnez d'abord un utilisateur."); return; }
                 User u = _users.SelectedRows[0].Tag as User;
                 if (u == null) return;
-                string pw = ImagingViewerForm.AskText(FindForm(), "Mot de passe", "Nouveau mot de passe pour " + u.DisplayName + " :");
-                if (pw == null) return;
-                string issue = Store.PasswordIssue(pw);
-                if (issue != null) { Ui.Error(FindForm(), "Mot de passe trop faible : " + issue); return; }
-                u.PasswordHash = Store.HashPassword(pw);
-                Store.Audit("user.password", "user", u.Id, "Mot de passe reinitialise pour " + u.DisplayName);
-                Store.Save();
-                Ui.Notify("Mot de passe mis a jour.");
+                using (PasswordPromptDialog d = new PasswordPromptDialog(
+                    "Mot de passe de " + u.DisplayName,
+                    "Nouveau mot de passe (12 caracteres minimum, au moins un chiffre) :"))
+                {
+                    if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
+                    try
+                    {
+                        Store.SaveUserPassword(u, d.Password);
+                        Ui.Notify("Mot de passe mis a jour.");
+                    }
+                    catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
+                }
             };
             ub.Controls.Add(pwBtn);
             FlatButton disBtn = FlatButton.DangerBtn("Desactiver");
@@ -216,12 +220,10 @@ namespace ToothVibe
                 if (_users.SelectedRows.Count == 0) { Ui.Notify("Selectionnez d'abord un utilisateur."); return; }
                 User u = _users.SelectedRows[0].Tag as User;
                 if (u == null) return;
-                if (u.Id == Store.CurrentUser.Id) { Ui.Error(FindForm(), "Impossible de desactiver votre propre compte."); return; }
                 if (Ui.Confirm(FindForm(), "Desactiver cet utilisateur ?", u.DisplayName + " ne pourra plus se connecter. L'historique est conserve.", true))
                 {
-                    u.Active = false;
-                    Store.Audit("user.deactivate", "user", u.Id, "Compte desactive : " + u.DisplayName);
-                    Store.Save();
+                    try { Store.DeactivateUser(u); }
+                    catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
                     RefreshUsers();
                 }
             };
@@ -310,9 +312,10 @@ namespace ToothVibe
                 if (pw1.Text != pw2.Text) { Ui.Error(f, "Les deux phrases ne sont pas identiques."); return; }
                 try
                 {
+                    Store.EnsureCan("settings.write");
                     Vault.ChangeRecoveryPassphrase(Store.DataDir, pw1.Text);
                     Store.Audit("vault.recovery", "cabinet", "", "Phrase de recuperation du coffre changee");
-                    Store.Save();
+                    Store.SaveSettings();
                     Ui.Notify("Phrase de recuperation enregistree.");
                     f.Close();
                 }
@@ -336,7 +339,7 @@ namespace ToothVibe
                     string content = System.IO.File.ReadAllText(d.FileName);
                     string cabinet = LicenseState.Install(content);
                     Store.Audit("license.install", "cabinet", "", "Licence installee : " + LicenseState.StatusText());
-                    Store.Save();
+                    Store.SaveSettings();
                     Ui.Notify("Licence valide pour " + cabinet + ".");
                     _licenseStatus.Text = LicenseState.StatusText();
                     _licenseStatus.ForeColor = Theme.Ok;
@@ -371,7 +374,7 @@ namespace ToothVibe
                     "ToothVibe - mise a jour", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (r == DialogResult.Yes && !string.IsNullOrEmpty(m.url))
                 {
-                    try { System.Diagnostics.Process.Start(m.url); } catch { }
+                    try { Shell.Open(m.url); } catch { }
                 }
             }
             else if (manual)
@@ -396,7 +399,7 @@ namespace ToothVibe
                 {
                     Store.MoveDataFolder(d.SelectedPath);
                     Store.Audit("data.moved", "cabinet", "", "Dossier de donnees deplace vers " + d.SelectedPath);
-                    try { Store.Save(); } catch { }
+                    try { Store.SaveSettings(); } catch { }
                     Ui.Notify("Donnees deplacees. Fermez puis rouvrez ToothVibe.");
                     RefreshWriterStatus();
                 }
@@ -461,7 +464,7 @@ namespace ToothVibe
                 {
                     BackupEngine.Restore(list[idx].Path);
                     Store.Audit("data.restored", "cabinet", "", "Restauration depuis " + list[idx].Path);
-                    try { Store.Save(); } catch { }
+                    try { Store.SaveSettings(); } catch { }
                     Ui.Notify("Sauvegarde restauree et verifiee. Fermez puis rouvrez ToothVibe.");
                     f.Close();
                 }
@@ -626,7 +629,7 @@ namespace ToothVibe
             if (!int.TryParse(_retention.Text, out ry) || ry < 1) ry = 10;
             s.RetentionYears = ry;
             Store.Audit("settings.update", "cabinet", "", "Parametres mis a jour");
-            Store.Save();
+            Store.SaveSettings();
             Ui.Notify("Parametres enregistres.");
         }
     }
@@ -721,7 +724,7 @@ namespace ToothVibe
                     _integrity.Text = "ALERTE : rupture de la chaine d'empreintes a l'entree n." + brokenAt + ". Conservez une copie et contactez le support.";
                     _integrity.ForeColor = Theme.Danger;
                     Store.Audit("audit.integrityfail", "cabinet", "", "Rupture detectee dans la chaine d'audit a l'entree " + brokenAt);
-                    Store.Save();
+                    Store.SaveSettings();
                 }
             }
             catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
@@ -814,6 +817,79 @@ namespace ToothVibe
             };
             row.Controls.Add(cancel);
             row.Controls.Add(ok);
+        }
+    }
+
+    // Saisie d'un nouveau mot de passe : champs MASQUES + confirmation.
+    // Le mot de passe n'est jamais affiche en clair (plus de AskText).
+    public class PasswordPromptDialog : Form
+    {
+        private TextBox _pw1;
+        private TextBox _pw2;
+        private Label _err;
+
+        public string Password { get { return _pw1.Text; } }
+
+        public PasswordPromptDialog(string title, string label)
+        {
+            Text = title;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterParent;
+            Font = new Font("Segoe UI", 9.5f);
+            BackColor = Theme.Bg;
+            ClientSize = new Size(440, 220);
+
+            Label l = Ui.Caption(label, false, 9.5f);
+            l.SetBounds(16, 14, 408, 34);
+            Controls.Add(l);
+
+            Label l1 = Ui.Caption("Nouveau mot de passe", false, 9);
+            l1.ForeColor = Theme.Muted;
+            l1.SetBounds(16, 52, 408, 18);
+            Controls.Add(l1);
+
+            _pw1 = Ui.Input();
+            _pw1.UseSystemPasswordChar = true;
+            _pw1.SetBounds(16, 72, 408, 26);
+            Controls.Add(_pw1);
+
+            Label l2 = Ui.Caption("Confirmation (retaper le meme mot de passe)", false, 9);
+            l2.ForeColor = Theme.Muted;
+            l2.SetBounds(16, 104, 408, 18);
+            Controls.Add(l2);
+
+            _pw2 = Ui.Input();
+            _pw2.UseSystemPasswordChar = true;
+            _pw2.SetBounds(16, 124, 408, 26);
+            Controls.Add(_pw2);
+
+            _err = new Label();
+            _err.ForeColor = Theme.Danger;
+            _err.AutoSize = false;
+            _err.SetBounds(16, 152, 408, 18);
+            Controls.Add(_err);
+
+            FlatButton cancel = FlatButton.SecondaryBtn("Annuler");
+            cancel.SetBounds(232, 176, 96, 32);
+            cancel.DialogResult = DialogResult.Cancel;
+            Controls.Add(cancel);
+
+            FlatButton ok = FlatButton.PrimaryBtn("Enregistrer");
+            ok.SetBounds(336, 176, 88, 32);
+            ok.Click += delegate
+            {
+                if (_pw1.Text.Length == 0) { _err.Text = "Le mot de passe est obligatoire."; return; }
+                if (_pw1.Text != _pw2.Text) { _err.Text = "Les deux mots de passe ne sont pas identiques."; return; }
+                DialogResult = DialogResult.OK;
+                Close();
+            };
+            Controls.Add(ok);
+
+            AcceptButton = ok;
+            CancelButton = cancel;
         }
     }
 }

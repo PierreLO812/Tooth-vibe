@@ -80,7 +80,7 @@ namespace ToothVibe
             {
                 Supplier s = Selected();
                 if (s == null || string.IsNullOrEmpty(s.SiteUrl)) return;
-                try { System.Diagnostics.Process.Start(s.SiteUrl); }
+                try { Shell.Open(s.SiteUrl); }
                 catch (Exception ex) { Ui.Error(FindForm(), "Impossible d'ouvrir le site : " + ex.Message); }
             };
 
@@ -375,7 +375,7 @@ namespace ToothVibe
                 string url = _url.Text;
                 if (url.Length == 0) url = _s.SiteUrl;
                 if (url.Length == 0) { Ui.Notify("Aucune URL enregistree."); return; }
-                try { System.Diagnostics.Process.Start(url); } catch (Exception ex) { Ui.Error(this, ex.Message); }
+                try { Shell.Open(url); } catch (Exception ex) { Ui.Error(this, ex.Message); }
             };
             row2.Controls.Add(close2);
             row2.Controls.Add(copy);

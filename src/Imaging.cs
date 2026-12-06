@@ -1044,7 +1044,7 @@ namespace ToothVibe
                 try
                 {
                     // copie dechiffree temporaire (supprimee a la fermeture de ToothVibe)
-                    System.Diagnostics.Process.Start(Store.MaterializeFile(f));
+                    Shell.Open(Store.MaterializeFile(f));
                 }
                 catch (Exception ex) { Ui.Error(FindForm(), "Impossible d'ouvrir le fichier : " + ex.Message); }
             }

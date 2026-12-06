@@ -337,7 +337,29 @@ namespace ToothVibe
             if (!Vault.Unlocked) return;
             string json = _json.Serialize(Data);
             byte[] boxed = AesBox.Encrypt(Vault.MasterKey, Encoding.UTF8.GetBytes(json));
-            AtomicWrite(ContainerPath, boxed);
+            try
+            {
+                AtomicWrite(ContainerPath, boxed);
+            }
+            catch (System.IO.IOException ex) { OnWriteFailure(ex); }
+            catch (UnauthorizedAccessException ex) { OnWriteFailure(ex); }
+        }
+
+        // Le dossier de donnees (local ou NAS) n'est plus accessible en
+        // ecriture en cours de session : bascule en lecture seule, comme
+        // au demarrage, avec un message clair. Jamais de perte silencieuse.
+        private static void OnWriteFailure(Exception ex)
+        {
+            if (!WritesBlocked)
+            {
+                WritesBlocked = true;
+                WritesBlockedReason = "ecriture impossible sur le dossier de donnees";
+                Alert("Le dossier de donnees n'est plus accessible en ecriture (disque ou NAS debranche ?).\n\n" +
+                      "ToothVibe passe en LECTURE SEULE pour le reste de la session : vos dernieres\n" +
+                      "modifications restent en memoire mais ne peuvent pas etre enregistrees.\n" +
+                      "Rebranchez le support puis utilisez Parametres > Donnees pour reprendre la main.\n" +
+                      "(" + ex.Message + ")");
+            }
         }
 
         // Ecriture atomique : temporaire, vidage sur disque, remplacement
@@ -423,7 +445,39 @@ namespace ToothVibe
 
         public static void SetAiKey(string key)
         {
+            EnsureCan("settings.write");
             Data.Settings.AiKey = string.IsNullOrEmpty(key) ? "" : Vault.EncryptString(key);
+        }
+
+        // Toute sauvegarde de parametres passe par ici : role admin requis,
+        // verifie au niveau des donnees (pas seulement dans l'interface).
+        public static void SaveSettings()
+        {
+            EnsureCan("settings.write");
+            Save();
+        }
+
+        // Reinitialisation du mot de passe d'un compte (admin uniquement).
+        public static void SaveUserPassword(User u, string password)
+        {
+            EnsureCan("user.manage");
+            if (u == null) throw new Exception("Aucun utilisateur selectionne.");
+            string issue = PasswordIssue(password);
+            if (issue != null) throw new Exception("Mot de passe trop faible : " + issue);
+            u.PasswordHash = HashPassword(password);
+            Audit("user.password", "user", u.Id, "Mot de passe reinitialise pour " + u.DisplayName);
+            Save();
+        }
+
+        // Desactivation d'un compte (admin uniquement).
+        public static void DeactivateUser(User u)
+        {
+            EnsureCan("user.manage");
+            if (u == null) throw new Exception("Aucun utilisateur selectionne.");
+            if (u.Id == CurrentUser.Id) throw new Exception("Impossible de desactiver votre propre compte.");
+            u.Active = false;
+            Audit("user.deactivate", "user", u.Id, "Compte desactive : " + u.DisplayName);
+            Save();
         }
 
         // Remise a zero integrale (admin, double confirmation dans l'UI) :
@@ -475,12 +529,24 @@ namespace ToothVibe
 
         // Copie dechiffree temporaire (visionneuse externe, parseurs).
         // Les fichiers temporaires sont supprimes a la fermeture de l'application.
+        // Repertoire prive de decompression temporaire (jamais le dossier
+        // temporaire partage du systeme).
+        public static string TempDir
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "ToothVibe", "tmp");
+            }
+        }
+
         public static string MaterializeFile(PFile f)
         {
             byte[] bytes = ReadFileBytes(f);
             if (bytes == null) return null;
             string ext = Path.HasExtension(f.StorageKey) ? Path.GetExtension(f.StorageKey) : "";
-            string tmp = Path.Combine(Path.GetTempPath(), "tv_" + f.Id + ext);
+            Directory.CreateDirectory(TempDir);
+            string tmp = Path.Combine(TempDir, "tv_" + f.Id + ext);
             File.WriteAllBytes(tmp, bytes);
             _tempFiles.Add(tmp);
             return tmp;
@@ -493,6 +559,21 @@ namespace ToothVibe
                 try { if (File.Exists(t)) SecureDelete(t); } catch { }
             }
             _tempFiles.Clear();
+        }
+
+        // Efface TOUT le contenu du repertoire temporaire prive : appele au
+        // demarrage (restes d'un plantage precedent) et lors d'un crash.
+        public static void SweepTempDir()
+        {
+            try
+            {
+                if (!Directory.Exists(TempDir)) return;
+                foreach (string p in Directory.GetFiles(TempDir))
+                {
+                    try { SecureDelete(p); } catch { }
+                }
+            }
+            catch { }
         }
 
         // Message utilisateur : boite de dialogue en application, liste
@@ -699,12 +780,18 @@ namespace ToothVibe
         }
 
         // Effacement RGPD integral : identites, odontogramme, actes, devis,
-        // fichiers (physiquement, securise), historique IA. Il ne reste qu'une
-        // entree d'audit anonymisee. Renvoie le nombre de fichiers effaces.
+        // fichiers (physiquement, securise), historique IA. L'historique
+        // d'audit du dossier est anonymise (action/date/auteur conserves,
+        // resumes nominatifs supprimes), la chaine est reconstruite, et le
+        // dernier instantane sain (.bak) est regenere sans le dossier :
+        // plus aucune trace du patient dans les donnees vivantes.
         public static int ErasePatient(Patient p)
         {
             EnsureCan("patient.erase");
             string patientId = p.Id;
+            string nomOriginal = p.Nom;
+            string numeroOriginal = p.NumeroDossier;
+            string secuOriginal = p.NumeroSecu;
             int filesDeleted = 0;
 
             // fichiers physiques + metadonnees
@@ -728,8 +815,7 @@ namespace ToothVibe
 
             // identite : le dossier devient une coquille anonyme (traconabilite du numero efface)
             p.Deleted = true;
-            p.Nom = "DOSSIER EFFACE (RGPD)";
-            p.Prenom = "";
+            p.Nom = "DOSSIER EFFACE (RGPD)";            p.Prenom = "";
             p.NumeroDossier = "EFFACE-" + patientId.Substring(0, 8);
             p.DateNaissance = "";
             p.Sexe = "non_renseigne";
@@ -738,11 +824,49 @@ namespace ToothVibe
             p.MedecinTraitant = "";
             p.UpdatedAt = NowISO();
 
+            // (RGPD) anonymisation de TOUT l'historique d'audit du dossier :
+            // l'action, la date et l'auteur sont conserves ; tout resume
+            // nominatif, numero de dossier et NIR disparaissent.
+            foreach (AuditEntry e in Data.Audit)
+            {
+                bool linked = e.PatientId == patientId || e.EntityId == patientId;
+                if (!linked && nomOriginal.Length >= 2)
+                    linked = e.Summary.IndexOf(nomOriginal, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!linked && numeroOriginal.Length >= 2)
+                    linked = e.Summary.IndexOf(numeroOriginal, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!linked && secuOriginal.Length >= 8)
+                    linked = e.Summary.IndexOf(secuOriginal, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!linked) continue;
+                e.Summary = "(contenu anonymise - effacement RGPD du dossier)";
+                e.PatientId = "";
+                e.EntityId = "";
+            }
+
             Audit("patient.erase", "patient", patientId,
-                "Effacement RGPD integral du dossier " + p.NumeroDossier + " : identite, odontogramme, actes, devis, " +
-                filesDeleted + " fichier(s) supprime(s) de facon securisee.", patientId);
+                "Effacement RGPD integral d'un dossier : identite, odontogramme, actes, devis, " +
+                filesDeleted + " fichier(s) supprime(s) de facon securisee. Historique d'audit anonymise.", patientId);
+
+            // la chaine d'empreintes est reconstruite (l'anonymisation
+            // reecrit des entrees existantes ; l'evenement d'effacement
+            // et la nouvelle chaine en gardent la preuve).
+            ChainAudit(null);
             Save();
+            // le dernier instantane sain ne doit plus contenir le dossier
+            RefreshSnapshot();
             return filesDeleted;
+        }
+
+        // Regénere l'instantane de secours (data.tvdb.bak) a partir de
+        // l'etat actuel : apres un effacement RGPD, l'instantane ne doit
+        // plus contenir le dossier efface.
+        public static void RefreshSnapshot()
+        {
+            try
+            {
+                if (File.Exists(ContainerPath))
+                    File.Copy(ContainerPath, ContainerPath + ".bak", true);
+            }
+            catch { }
         }
 
         // Garantie zero orphelin : aucun fichier sur disque qui ne soit pas reference.

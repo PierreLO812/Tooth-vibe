@@ -23,7 +23,7 @@ static class MakeGuide
         List<L> lines = new List<L>();
 
         lines.Add(new L("Guide utilisateur ToothVibe", 20, true));
-        lines.Add(new L("Logiciel de gestion de cabinet dentaire - version 1.0", 11, false));
+        lines.Add(new L("Logiciel de gestion de cabinet dentaire - version 1.0.1", 11, false));
         lines.Add(new L("", 10, false));
         lines.Add(new L("Ce guide décrit l'installation, le premier lancement et les gestes du quotidien.", 10, false));
         lines.Add(new L("", 12, false));
@@ -43,10 +43,11 @@ static class MakeGuide
         lines.Add(new L("2. Premier lancement : l'assistant", 14, true));
         lines.Add(new L("Au tout premier démarrage, un assistant vous guide en trois étapes :", 10, false));
         lines.Add(new L("- nom du cabinet et adresse (imprimés sur les devis) ;", 10, false));
-        lines.Add(new L("- PHRASE DE RÉCUPÉRATION : une suite de mots est affichée UNE SEULE FOIS.", 10, false));
-        lines.Add(new L("  Recopiez-la sur papier et rangez-la sous clé. Elle permet de rouvrir les données", 10, false));
-        lines.Add(new L("  si le compte Windows change (nouvel ordinateur, réinstallation). Sans elle et sans", 10, false));
-        lines.Add(new L("  le compte Windows d'origine, les données chiffrées sont indéchiffrables ;", 10, false));
+        lines.Add(new L("- CODE DE RÉCUPÉRATION : un code de 24 caractères (120 bits d'aléa) est affiché", 10, false));
+        lines.Add(new L("  UNE SEULE FOIS, avec bouton de copie. Recopiez-le sur papier et rangez-le sous clé.", 10, false));
+        lines.Add(new L("  Il permet de rouvrir les données si le compte Windows change (nouvel ordinateur,", 10, false));
+        lines.Add(new L("  réinstallation). Sans lui et sans le compte Windows d'origine, les données", 10, false));
+        lines.Add(new L("  chiffrées sont indéchiffrables ;", 10, false));
         lines.Add(new L("- création du compte administrateur : votre nom et un mot de passe", 10, false));
         lines.Add(new L("  (12 caractères minimum, au moins un chiffre).", 10, false));
         lines.Add(new L("", 12, false));
@@ -69,7 +70,8 @@ static class MakeGuide
 
         lines.Add(new L("4. Sauvegardes", 14, true));
         lines.Add(new L("Une sauvegarde chiffrée se fait chaque jour au démarrage et à la fermeture", 10, false));
-        lines.Add(new L("(si l'option est activée). Conservation automatique : 7 sauvegardes quotidiennes,", 10, false));
+        lines.Add(new L("(si l'option est activée), plus une hebdomadaire le lundi et une mensuelle", 10, false));
+        lines.Add(new L("le 1er du mois. Conservation automatique : 7 sauvegardes quotidiennes,", 10, false));
         lines.Add(new L("4 hebdomadaires, 12 mensuelles. Dossier réglable dans Paramètres > Données,", 10, false));
         lines.Add(new L("y compris un dossier réseau. Restauration d'un clic : Paramètres > Données >", 10, false));
         lines.Add(new L("Restaurer : choisissez une archive, l'intégrité est vérifiée avant tout", 10, false));
@@ -100,6 +102,8 @@ static class MakeGuide
         lines.Add(new L("- Effacement définitif : bouton Supprimer définitivement. Tout le dossier", 10, false));
         lines.Add(new L("  (identité, odontogramme, actes, devis, images, documents) est effacé de", 10, false));
         lines.Add(new L("  façon sécurisée ; il ne reste qu'une entrée anonymisée dans le journal ;", 10, false));
+        lines.Add(new L("  les archives de sauvegarde créées avant l'effacement sont signalées :", 10, false));
+        lines.Add(new L("  l'oubli n'est total qu'une fois supprimées ;", 10, false));
         lines.Add(new L("- consentements, durée de conservation et registre RGPD : onglet RGPD.", 10, false));
         lines.Add(new L("", 12, false));
 
@@ -151,7 +155,7 @@ static class MakeGuide
             int contentId = pageId + 1;
             StringBuilder content = new StringBuilder();
             string m = margin.ToString("0.##", inv);
-            content.Append("BT /F1 8 Tf " + m + " " + (pageH - margin + 16).ToString("0.##", inv) + " Td (Guide utilisateur ToothVibe 1.0) Tj ET\r\n");
+            content.Append("BT /F1 8 Tf " + m + " " + (pageH - margin + 16).ToString("0.##", inv) + " Td (Guide utilisateur ToothVibe 1.0.1) Tj ET\r\n");
             content.Append("0.7 w " + m + " " + (pageH - margin + 12).ToString("0.##", inv) + " m " +
                 (pageW - margin).ToString("0.##", inv) + " " + (pageH - margin + 12).ToString("0.##", inv) + " l S\r\n");
             float yCursor = pageH - margin;

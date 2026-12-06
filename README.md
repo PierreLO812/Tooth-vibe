@@ -34,10 +34,11 @@ bureau, désinstallation qui **ne supprime jamais vos données**).
 Au tout premier démarrage, un assistant vous guide :
 
 1. **Nom du cabinet**, adresse, téléphone (imprimés sur les devis) ;
-2. **Phrase de récupération** : une suite de mots affichée **une seule fois**.
-   Recopiez-la sur papier et rangez-la sous clé — elle permet de rouvrir les
+2. **Code de récupération** : un code de 24 caractères (120 bits d'aléa,
+   base32 sans caractères ambigus) affiché **une seule fois**, avec copie.
+   Recopiez-le sur papier et rangez-le sous clé — il permet de rouvrir les
    données chiffrées sur un nouvel ordinateur ou une autre session Windows.
-   Sans elle et sans le compte Windows d'origine, les données sont indéchiffrables ;
+   Sans lui et sans le compte Windows d'origine, les données sont indéchiffrables ;
 3. **Compte administrateur** : votre nom et un mot de passe (12 caractères
    minimum, au moins un chiffre).
 
@@ -63,9 +64,12 @@ au niveau des données (pas seulement des menus grisés).
   seule avec un message clair. En cas de coupure réseau : lecture seule + nouvel
   essai, jamais de perte de données.
 - **Sauvegardes chiffrées automatiques** : quotidienne + à la fermeture,
-  rotation 7 quotidiennes / 4 hebdomadaires / 12 mensuelles, dossier local ou
-  réseau au choix. Restauration d'un clic avec vérification d'intégrité et
-  instantané de sécurité préalable.
+  **hebdomadaire le lundi et mensuelle le 1er du mois**, rotation 7 quotidiennes /
+  4 hebdomadaires / 12 mensuelles, dossier local ou réseau au choix.
+  Restauration d'un clic avec vérification d'intégrité et instantané de
+  sécurité préalable. En cas de coupure du dossier (NAS débranché) en cours
+  de session : bascule automatique en lecture seule avec message, jamais de
+  perte silencieuse.
 - **Mots de passe** : PBKDF2-HMAC-SHA256 (310 000 itérations, sel aléatoire de
   16 octets), mise à niveau transparente des anciens hashs, comparaison en
   temps constant.
@@ -123,18 +127,21 @@ Le script compile l'application (`app.rsp`, C# 5 / WinForms / .NET Framework 4,
 tests (`tests.rsp`), le guide PDF et l'outil éditeur de licences, puis signe
 facultativement avec `signtool` si `TV_SIGN_CERT` est défini.
 
-### Tests automatiques (175 assertions)
+### Tests automatiques (247 assertions)
 
 ```
 dist\ToothVibe.Tests.exe
 ```
 
-Couvre : chiffrement (allers-retours, falsification, 1 Mo), coffre DPAPI + phrase,
-migration des données en clair, PBKDF2 (vecteurs RFC), verrouillage, RBAC,
-effacement RGPD (zéro orphelin sur disque), chaîne d'audit, sauvegarde/restauration,
-verrou NAS (poste distant, orphelin, même poste), licences (valide, courtoisie,
-périmée, falsifiée, essai), calculs de devis et arrondis, pseudonymisation
-(incl. NIR), ZIP/PDF, et le magasin de fichiers chiffrés. Le rapport est écrit
+Couvre : chiffrement (allers-retours, falsification, 1 Mo), coffre DPAPI + code
+de récupération, migration des données en clair, PBKDF2 (vecteurs RFC),
+verrouillage, RBAC, effacement RGPD (zéro orphelin sur disque, instantané
+`.bak` régénéré, audit anonymisé, archives antérieures signalées et purgeables),
+chaîne d'audit, sauvegarde/restauration (dont planning lundi/1er du mois et
+bascule lecture seule sur coupure), verrou NAS (poste distant, orphelin, même
+poste), licences (valide, courtoisie, périmée, falsifiée, essai), calculs de
+devis et arrondis, pseudonymisation (incl. NIR), ZIP/PDF, magasin de fichiers
+chiffrés et liste blanche d'ouverture externe. Le rapport est écrit
 dans `toothvibe_selftest.txt`, le code de sortie vaut le nombre d'échecs.
 
 ## Licence du code

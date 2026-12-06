@@ -1,4 +1,4 @@
-# QA — liste de contrôle de livraison ToothVibe 1.0.0
+# QA — liste de contrôle de livraison ToothVibe 1.0.1
 
 Chaque livraison exécute cette liste. Résultats ci-dessous : exécution réelle
 du 06/12 (machine de build, Windows, .NET Framework 4 in-box, compilateur csc).
@@ -19,21 +19,24 @@ du 06/12 (machine de build, Windows, .NET Framework 4 in-box, compilateur csc).
 | # | Point de contrôle | Résultat |
 |---|---|---|
 | 2.1 | `dist\ToothVibe.Tests.exe` : code de sortie = 0 | PASS |
-| 2.2 | Total : **175 PASS / 0 FAIL** (rapport `toothvibe_selftest.txt`) | PASS |
+| 2.2 | Total : **247 PASS / 0 FAIL** (rapport `toothvibe_selftest.txt`) | PASS |
 | 2.3 | Chiffrement : aller-retour, IV aléatoire, falsification (chiffre, MAC, troncature), mauvaise clé, 1 Mo | PASS |
 | 2.4 | PBKDF2 : vecteurs RFC (c=1, 2, 4096) conformes à une implémentation de référence, format de stockage, re-hash des anciens hashs | PASS |
 | 2.5 | Coffre : DPAPI + phrase de récupération, changement de phrase, secrets | PASS |
 | 2.6 | Migration depuis `data.json` en clair : conteneur créé, original écrasé, fichier chiffré intact, chaîne d'audit habilitee | PASS |
 | 2.7 | RBAC : refus au niveau données (assistante, praticien, lecture seule licence), export toujours permis | PASS |
-| 2.8 | Effacement RGPD : 2 fichiers effacés, **zéro orphelin sur disque**, toutes entités supprimées, identité anonymisée (NIR inclus), audit anonyme | PASS |
-| 2.9 | Chaîne d'audit : vérification, falsification et suppression détectées | PASS |
-| 2.10 | Sauvegardes : rotation 7/4/12, restauration exacte, archive falsifiée refusée | PASS |
-| 2.11 | Verrou NAS : poste distant refusé (nom affiché), verrou orphelin repris, reprise même poste, libération | PASS |
+| 2.8 | Effacement RGPD : 2 fichiers effacés, **zéro orphelin sur disque**, toutes entités supprimées, identité anonymisée (NIR inclus), audit anonymisé, **instantané `.bak` régénéré sans le dossier**, **archives antérieures détectées, purgeables, et sauvegarde post-effacement propre** | PASS |
+| 2.9 | Chaîne d'audit : vérification, falsification et suppression détectées, reconstruction après anonymisation RGPD | PASS |
+| 2.10 | Sauvegardes : rotation 7/4/12, **planning lundi (hebdo) et 1er du mois (mensuelle)**, restauration exacte, archive falsifiée refusée | PASS |
+| 2.11 | Verrou NAS : poste distant refusé (nom affiché), verrou orphelin repris, reprise même poste, libération ; **coupure en cours de session = bascule lecture seule avec message** | PASS |
 | 2.12 | Licences : valide, courtoisie 15 j, périmée (lecture seule), falsifiée, essai 14 j, essai dépassé | PASS |
 | 2.13 | Devis : totaux, TVA, franchise, arrondis, numérotation | PASS |
 | 2.14 | Pseudonymisation : noms, dates, téléphone, e-mail, dossier, NIR littéral + motif générique, accents | PASS |
 | 2.15 | ZIP/PDF : aller-retour, CRC falsifié détecté, PDF multipages | PASS |
 | 2.16 | Verrouillage : throttle exponentiel (0/0/2/4/16/300 s), mauvais mots de passe jamais acceptés | PASS |
+| 2.17 | Code de récupération : format base32 (6 groupes de 4), 120 bits d'entropie, alphabet sans caractères ambigus | PASS |
+| 2.18 | Ouverture externe : http(s)/mailto et liste blanche d'extensions uniquement (exe, bat, cmd, ps1, scr, lnk, `file://` refusés) | PASS |
+| 2.19 | RBAC : SetAiKey, SaveSettings, mots de passe et comptes réservés à l'admin au niveau des données | PASS |
 
 ## 3. Test de fumée de l'exécutable réel (`tools\smoke-migration.ps1`)
 

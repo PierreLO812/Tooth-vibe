@@ -150,6 +150,45 @@ namespace ToothVibe
         }
     }
 
+    // Ouverture externe durcie : seuls les liens http(s), le lien mailto du
+    // support (destinataire choisi par l'administrateur) et les fichiers dont
+    // l'extension est dans la liste blanche peuvent etre lances. Aucun
+    // executable, script ou raccourci n'est jamais ouvert via le shell.
+    public static class Shell
+    {
+        private static readonly string[] AllowedExtensions = new string[]
+        {
+            ".pdf", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff",
+            ".txt", ".csv", ".json", ".htm", ".html",
+            ".dcm", ".stl", ".obj", ".ply"
+        };
+
+        public static bool IsAllowed(string target)
+        {
+            if (string.IsNullOrEmpty(target)) return false;
+            string t = target.Trim();
+            if (t.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return true;
+            if (t.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return true;
+            if (t.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) return true;
+            // tout autre schema (file://, ftp://, smb://...) est refuse :
+            // apres les trois autorises, un separateur de scheme est interdit
+            if (t.IndexOf("://", StringComparison.Ordinal) >= 0) return false;
+            if (t.IndexOf(':', t.IndexOf(':') + 1) >= 0) return false;   // double deux-points (hors lecteur C:)
+            string ext = Path.GetExtension(t);
+            if (ext == null || ext.Length == 0) return false;
+            foreach (string a in AllowedExtensions)
+                if (string.Equals(a, ext, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        public static void Open(string target)
+        {
+            if (!IsAllowed(target))
+                throw new Exception("Ouverture externe refusee : seuls les liens http(s) et certains types de fichiers sont autorises (" + target + ").");
+            Process.Start(target);
+        }
+    }
+
     // Journal de plantage : aucune donnee patient, uniquement le contexte
     // technique (version, OS, exception, pile d'appels).
     public static class CrashLog
@@ -196,6 +235,9 @@ namespace ToothVibe
                     depth++;
                 }
                 File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
+                // Nettoyage best-effort des fichiers temporaires dechiffres
+                // (repertoire prive) : rien ne doit survivre a un plantage.
+                try { Store.SweepTempDir(); } catch { }
                 return path;
             }
             catch { return null; }
@@ -237,7 +279,7 @@ namespace ToothVibe
             string mailto = "mailto:" + mail + "?subject=" + subject + "&body=" + body + "&attach=" + Uri.EscapeDataString(log);
             try
             {
-                Process.Start(mailto);
+                Shell.Open(mailto);
             }
             catch
             {

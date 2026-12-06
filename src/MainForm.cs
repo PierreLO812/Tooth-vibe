@@ -242,6 +242,7 @@ namespace ToothVibe
         private ActivityFilter _filter = new ActivityFilter();
         private Timer _lockTimer = new Timer();
         private LockOverlay _overlay;
+        private bool _overlayHooked;
         public PatientsPage CurrentPatientsPage;
         private Panel _licenseBanner;
 
@@ -326,7 +327,7 @@ namespace ToothVibe
                 Store.Save();
             };
 
-            Shown += delegate { BackupEngine.MaybeDaily(); };
+            Shown += delegate { BackupEngine.MaybeScheduled(DateTime.Now); };
         }
 
         private void GlobalKeys(object sender, KeyEventArgs e)
@@ -357,9 +358,32 @@ namespace ToothVibe
         {
             if (Store.CurrentUser == null) return;
             if (_overlay != null) return;
+            // Ferme toutes les fenetres secondaires ouvertes (visionneuses,
+            // devis, IA, dialogues) : rien de visible ne doit survivre au
+            // verrouillage.
+            List<Form> open = new List<Form>();
+            foreach (Form o in Application.OpenForms) open.Add(o);
+            foreach (Form o in open)
+            {
+                if (o == null || o == this || o.IsDisposed) continue;
+                try { o.Close(); } catch { }
+                try { if (!o.IsDisposed) o.Hide(); } catch { }
+            }
             Store.Audit("auth.lock", "user", Store.CurrentUser.Id, auto ? "Verrouillage automatique (inactivite)" : "Verrouillage manuel");
             Store.Save();
             _overlay = new LockOverlay(this);
+            // Couvre TOUT le ClientRectangle, barre laterale comprise :
+            // pas de Dock.Fill (neutralise par un panneau Dock.Left).
+            _overlay.Dock = DockStyle.None;
+            _overlay.Bounds = this.ClientRectangle;
+            if (!_overlayHooked)
+            {
+                _overlayHooked = true;
+                Resize += delegate
+                {
+                    if (_overlay != null) _overlay.Bounds = this.ClientRectangle;
+                };
+            }
             _overlay.Unlocked += delegate
             {
                 LockOverlay done = _overlay;
@@ -661,11 +685,11 @@ namespace ToothVibe
             {
                 string mail = Store.Data.Settings.SupportEmail;
                 if (string.IsNullOrEmpty(mail)) mail = "support@toothvibe.example";
-                try
-                {
-                    System.Diagnostics.Process.Start("mailto:" + mail + "?subject=ToothVibe%20-%20demande%20d%27aide");
-                }
-                catch (Exception ex) { Ui.Error(FindForm(), "Impossible d'ouvrir votre messagerie : " + ex.Message); }
+                    try
+                    {
+                        Shell.Open("mailto:" + mail + "?subject=ToothVibe%20-%20demande%20d%27aide");
+                    }
+                    catch (Exception ex) { Ui.Error(FindForm(), "Impossible d'ouvrir votre messagerie : " + ex.Message); }
             };
             actions.Controls.Add(support);
 

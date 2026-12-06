@@ -135,7 +135,7 @@ namespace ToothVibe
             Store.SweepOrphanFiles();
         }
 
-        private static Dictionary<string, byte[]> ReadArchive(byte[] plain)
+        public static Dictionary<string, byte[]> ReadArchive(byte[] plain)
         {
             Dictionary<string, byte[]> entries = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             using (BinaryReader r = new BinaryReader(new MemoryStream(plain)))
@@ -155,21 +155,82 @@ namespace ToothVibe
             return entries;
         }
 
-        // Sauvegarde quotidienne (une seule par jour, appelee au demarrage).
-        public static void MaybeDaily()
+        // Une sauvegarde hebdomadaire doit-elle etre creee le jour donne ?
+        // (lundi) ; mensuelle : le 1er du mois ; quotidienne : chaque jour.
+        public static bool ShouldRun(string kind, DateTime now, string last)
+        {
+            string today = now.ToString("yyyy-MM-dd");
+            if (last == today) return false;
+            if (kind == "weekly") return now.DayOfWeek == DayOfWeek.Monday;
+            if (kind == "monthly") return now.Day == 1;
+            return true;   // daily
+        }
+
+        // Sauvegardes planifiees, appelees au demarrage : quotidienne,
+        // hebdomadaire le lundi, mensuelle le 1er du mois.
+        public static void MaybeScheduled(DateTime now)
         {
             try
             {
                 if (Store.ReadOnlyMode || !Vault.Unlocked) return;
-                string today = DateTime.Now.ToString("yyyy-MM-dd");
-                if (Store.Data.Settings.LastDailyBackup == today) return;
+                string today = now.ToString("yyyy-MM-dd");
                 string folder = TargetFolder();
-                CreateBackup(folder, "daily");
+                bool changed = false;
+                if (Store.Data.Settings.LastDailyBackup != today)
+                {
+                    CreateBackup(folder, "daily");
+                    Store.Data.Settings.LastDailyBackup = today;
+                    changed = true;
+                }
+                if (ShouldRun("weekly", now, Store.Data.Settings.LastWeeklyBackup))
+                {
+                    CreateBackup(folder, "weekly");
+                    Store.Data.Settings.LastWeeklyBackup = today;
+                    changed = true;
+                }
+                if (ShouldRun("monthly", now, Store.Data.Settings.LastMonthlyBackup))
+                {
+                    CreateBackup(folder, "monthly");
+                    Store.Data.Settings.LastMonthlyBackup = today;
+                    changed = true;
+                }
                 Rotate(folder);
-                Store.Data.Settings.LastDailyBackup = today;
-                Store.Save();
+                if (changed) Store.Save();
             }
             catch { }
+        }
+
+        // Archives chiffrees creees AVANT un effacement RGPD : elles
+        // contiennent encore le dossier efface. L'oubli n'est total qu'une
+        // fois ces archives supprimees (ou remplacees par une sauvegarde
+        // post-effacement, les anciennes restant a supprimer).
+        public static List<BackupInfo> BackupsBefore(string folder, DateTime eraseUtc)
+        {
+            List<BackupInfo> res = new List<BackupInfo>();
+            foreach (BackupInfo b in ListBackups(folder))
+            {
+                if (b.Date.ToUniversalTime() < eraseUtc) res.Add(b);
+            }
+            return res;
+        }
+
+        // Suppression securisee d'une archive (ecrasement + suppression).
+        public static void SecureDeleteBackup(string path)
+        {
+            Store.SecureDelete(path);
+        }
+
+        // Sauvegarde creee apres un effacement RGPD : archive propre,
+        // hors rotation automatique (elle ne doit pas disparaitre).
+        public static string CreatePostEraseBackup(string folder)
+        {
+            return CreateBackup(folder, "postgdpr");
+        }
+
+        // Sauvegarde quotidienne (une seule par jour, appelee au demarrage).
+        public static void MaybeDaily()
+        {
+            MaybeScheduled(DateTime.Now);
         }
 
         public static void OnExit()

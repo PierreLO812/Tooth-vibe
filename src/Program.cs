@@ -343,8 +343,8 @@ namespace ToothVibe
             Label sep = new Label(); sep.Height = 10; sep.Dock = DockStyle.Top; _body.Controls.Add(sep);
 
             Label intro = Ui.Muted(
-                "Vos donnees sont chiffrees (AES-256). Cette phrase permet de rouvrir le coffre si ce poste " +
-                "Windows est remplace ou si les donnees sont deplacees. Elle n'est montre qu'une seule fois.");
+                "Vos donnees sont chiffrees (AES-256). Ce code de recuperation (120 bits d'alea) permet de rouvrir le coffre si ce poste " +
+                "Windows est remplace ou si les donnees sont deplacees. Il n'est montre qu'une seule fois : recopiez-le ou enregistrez-le maintenant.");
             intro.Dock = DockStyle.Top;
             intro.Height = 56;
             _body.Controls.Add(intro);
@@ -478,7 +478,7 @@ namespace ToothVibe
                 User admin = Store.CreateUser(_email.Text, _name.Text, "admin", _pw1.Text);
                 Store.Audit("install.wizard", "cabinet", "", "Installation terminee - cabinet " + Store.Data.Settings.RaisonSociale);
                 Store.Save();
-                BackupEngine.MaybeDaily();
+                BackupEngine.MaybeScheduled(DateTime.Now);
                 Ui.Info(this, "Le cabinet est configure.\n\nLes donnees sont chiffrees et enregistrees dans :\n" + Store.DataDir +
                     "\n\nDes sauvegardes chiffrees sont creees automatiquement dans :\n" + BackupEngine.TargetFolder() +
                     "\n\nPensez a copier les sauvegardes sur un disque externe ou un NAS.");
@@ -631,7 +631,7 @@ namespace ToothVibe
         public LockOverlay(MainForm owner)
         {
             _owner = owner;
-            Dock = DockStyle.Fill;
+            Dock = DockStyle.None;   // bornes posees par MainForm : tout ClientRectangle
             BackColor = Color.FromArgb(15, 23, 42);
             TabStop = true;
 

@@ -20,10 +20,11 @@ révocable** par patient (onglet Consentements du dossier).
    accès fournisseurs) sont chiffrés en **AES-256-CBC + HMAC-SHA256**
    (encrypt-then-MAC) : toute altération est détectée avant déchiffrement.
    La clé maîtresse aléatoire est protégée par **Windows DPAPI (CurrentUser)**
-   et par une **phrase de récupération admin** (PBKDF2-HMAC-SHA256,
-   310 000 itérations, sel de 16 octets), affichée une seule fois à
-   l'installation. Les écritures sont atomiques avec repli automatique sur le
-   dernier instantané sain.
+   et par un **code de récupération admin** à haute entropie (120 bits
+   d'aléa, base32 sans caractères ambigus), affiché une seule fois à
+   l'installation avec copie et confirmation obligatoires. PBKDF2-HMAC-SHA256,
+   310 000 itérations, sel de 16 octets. Les écritures sont atomiques avec repli
+   automatique sur le dernier instantané sain.
 2. **Comptes et rôles** — praticien, assistante, administrateur. Les droits
    sont vérifiés **dans la couche d'accès aux données** (pas seulement des menus
    grisés). Mots de passe jamais stockés en clair : PBKDF2-HMAC-SHA256,
@@ -44,11 +45,24 @@ révocable** par patient (onglet Consentements du dossier).
    depuis la fiche patient : archive ZIP contenant un **résumé PDF**, les
    **données JSON** et les **fichiers d'origine** non chiffrés.
 6. **Droit à l'oubli (art. 17)** — effacement **définitif** du dossier, doublement
-   confirmé par la saisie exacte du nom du patient : identité, odontogramme,
-   actes, devis, consentements, images, documents et historique IA sont
-   détruits de façon sécurisée (écrasement puis suppression, métadonnées
-   incluses) ; un balayage de contrôle garantit **zéro fichier orphelin** ;
-   il ne reste qu'une entrée **anonymisée** dans le journal d'audit.
+   confirmé par la saisie exacte du nom du patient. ToothVibe supprime alors :
+   - identité, odontogramme, actes, devis, consentements, historique IA ;
+   - les fichiers physiques de façon sécurisée (écrasement puis suppression,
+     métadonnées incluses), avec un balayage de contrôle garantissant
+     **zéro fichier orphelin** ;
+   - **l'historique d'audit du dossier est anonymisé** : l'action, la date et
+     l'auteur sont conservés, mais tout résumé nominatif, numéro de dossier
+     et NIR disparaissent ; la chaîne d'empreintes est reconstruite et
+     l'événement d'effacement est enregistré ;
+   - **le dernier instantané de sécurité (`data.tvdb.bak`) est régénéré** à
+     partir de l'état effacé : plus aucune trace du patient dans les données
+     vivantes ou leur secours immédiat ;
+   - **les archives de sauvegarde (`.tvbak`) créées avant l'effacement
+     contiennent encore le dossier** : ToothVibe les détecte et affiche un
+     avertissement obligatoire listant chaque archive, avec le choix de les
+     supprimer de façon sécurisée ou de créer une sauvegarde propre
+     post-effacement. **Tant qu'une archive antérieure existe, l'oubli n'est
+     pas total** : l'application ne prétend jamais le contraire.
 7. **Durée de conservation** — réglable (Paramètres > RGPD) ; le registre des
    traitements et l'écran de vérification d'intégrité sont dans le même onglet.
 8. **Pseudonymisation IA** — avant tout envoi au conseiller IA, le contexte est
@@ -71,13 +85,15 @@ révocable** par patient (onglet Consentements du dossier).
 
 ## Sauvegardes et pérennité
 
-- Sauvegardes **chiffrées** automatiques (quotidienne + à la fermeture si
-  activée), rotation 7 quotidiennes / 4 hebdomadaires / 12 mensuelles, vers un
-  dossier local ou réseau au choix du cabinet.
+- Sauvegardes **chiffrées** automatiques : quotidienne + à la fermeture si
+  activée, **hebdomadaire le lundi et mensuelle le 1er du mois** en plus de la
+  quotidienne, rotation 7 quotidiennes / 4 hebdomadaires / 12 mensuelles,
+  vers un dossier local ou réseau au choix du cabinet.
 - Restauration d'un clic : l'intégrité de l'archive est vérifiée avant tout
   remplacement et un instantané de sécurité de l'état actuel est pris.
 - Sur NAS, verrou mono-écrivain : un seul poste écrit, les autres consultent ;
-  coupure réseau = lecture seule, jamais de perte ni de conflit d'écriture.
+  coupure réseau = **bascule en lecture seule avec message, y compris en cours
+  de session** (jamais de perte ni de conflit d'écriture).
 
 ## Ce que ToothVibe ne couvre pas
 

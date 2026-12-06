@@ -3,7 +3,7 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R] /Count 3 >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
@@ -15,12 +15,12 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
 endobj
 6 0 obj
-<< /Length 4117 >>
+<< /Length 4082 >>
 stream
-BT /F1 8 Tf 56 802 Td (Guide utilisateur ToothVibe 1.0) Tj ET
+BT /F1 8 Tf 56 802 Td (Guide utilisateur ToothVibe 1.0.1) Tj ET
 0.7 w 56 798 m 539 798 l S
 BT /F2 20 Tf 56 761 Td (Guide utilisateur ToothVibe) Tj ET
-BT /F1 11 Tf 56 745 Td (Logiciel de gestion de cabinet dentaire - version 1.0) Tj ET
+BT /F1 11 Tf 56 745 Td (Logiciel de gestion de cabinet dentaire - version 1.0.1) Tj ET
 BT /F1 10 Tf 56 730 Td () Tj ET
 BT /F1 10 Tf 56 715 Td (Ce guide décrit l'installation, le premier lancement et les gestes du quotidien.) Tj ET
 BT /F1 12 Tf 56 698 Td () Tj ET
@@ -38,100 +38,117 @@ BT /F1 12 Tf 56 527 Td () Tj ET
 BT /F2 14 Tf 56 508 Td (2. Premier lancement : l'assistant) Tj ET
 BT /F1 10 Tf 56 493 Td (Au tout premier démarrage, un assistant vous guide en trois étapes :) Tj ET
 BT /F1 10 Tf 56 478 Td (- nom du cabinet et adresse \(imprimés sur les devis\) ;) Tj ET
-BT /F1 10 Tf 56 463 Td (- PHRASE DE RÉCUPÉRATION : une suite de mots est affichée UNE SEULE FOIS.) Tj ET
-BT /F1 10 Tf 56 448 Td (  Recopiez-la sur papier et rangez-la sous clé. Elle permet de rouvrir les données) Tj ET
-BT /F1 10 Tf 56 433 Td (  si le compte Windows change \(nouvel ordinateur, réinstallation\). Sans elle et sans) Tj ET
-BT /F1 10 Tf 56 418 Td (  le compte Windows d'origine, les données chiffrées sont indéchiffrables ;) Tj ET
-BT /F1 10 Tf 56 403 Td (- création du compte administrateur : votre nom et un mot de passe) Tj ET
-BT /F1 10 Tf 56 388 Td (  \(12 caractères minimum, au moins un chiffre\).) Tj ET
-BT /F1 12 Tf 56 371 Td () Tj ET
-BT /F2 14 Tf 56 352 Td (3. Sécurité au quotidien) Tj ET
-BT /F1 10 Tf 56 337 Td (Toutes les données \(dossiers patients, devis, stocks, journaux, images,) Tj ET
-BT /F1 10 Tf 56 322 Td (radios, paramètres\) sont chiffrées sur le disque \(AES-256\).) Tj ET
-BT /F1 10 Tf 56 307 Td (- Verrouillage : bouton cadenas en haut à droite, ou touche F12, ou fermeture) Tj ET
-BT /F1 10 Tf 56 292 Td (  automatique après une période d'inactivité réglable. Le voile de verrouillage) Tj ET
-BT /F1 10 Tf 56 277 Td (  masque tout le contenu ; seul le mot de passe le lève. Fermer la fenêtre ou) Tj ET
-BT /F1 10 Tf 56 262 Td (  appuyer sur Échap ne déverrouille jamais ; la session se verrouille aussi si vous) Tj ET
-BT /F1 10 Tf 56 247 Td (  verrouillez votre session Windows ;) Tj ET
-BT /F1 10 Tf 56 232 Td (- après 5 mots de passe faux, un délai croissant s'applique \(2 s, 4 s, 8 s...\) ;) Tj ET
-BT /F1 10 Tf 56 217 Td (- rôles : praticien, assistante, administrateur. Chaque rôle a des droits) Tj ET
-BT /F1 10 Tf 56 202 Td (  distincts \(par exemple, seul un praticien ou un administrateur peut effacer) Tj ET
-BT /F1 10 Tf 56 187 Td (  définitivement un dossier\) ;) Tj ET
-BT /F1 10 Tf 56 172 Td (- journal d'audit : chaque action sensible est enregistrée et chaînée) Tj ET
-BT /F1 10 Tf 56 157 Td (  cryptographiquement. Son intégrité se vérifie dans Paramètres > RGPD.) Tj ET
-BT /F1 12 Tf 56 140 Td () Tj ET
-BT /F2 14 Tf 56 121 Td (4. Sauvegardes) Tj ET
-BT /F1 10 Tf 56 106 Td (Une sauvegarde chiffrée se fait chaque jour au démarrage et à la fermeture) Tj ET
-BT /F1 10 Tf 56 91 Td (\(si l'option est activée\). Conservation automatique : 7 sauvegardes quotidiennes,) Tj ET
-BT /F1 7 Tf 56 42 Td (ToothVibe - page 1/2) Tj ET
+BT /F1 10 Tf 56 463 Td (- CODE DE RÉCUPÉRATION : un code de 24 caractères \(120 bits d'aléa\) est affiché) Tj ET
+BT /F1 10 Tf 56 448 Td (  UNE SEULE FOIS, avec bouton de copie. Recopiez-le sur papier et rangez-le sous clé.) Tj ET
+BT /F1 10 Tf 56 433 Td (  Il permet de rouvrir les données si le compte Windows change \(nouvel ordinateur,) Tj ET
+BT /F1 10 Tf 56 418 Td (  réinstallation\). Sans lui et sans le compte Windows d'origine, les données) Tj ET
+BT /F1 10 Tf 56 403 Td (  chiffrées sont indéchiffrables ;) Tj ET
+BT /F1 10 Tf 56 388 Td (- création du compte administrateur : votre nom et un mot de passe) Tj ET
+BT /F1 10 Tf 56 373 Td (  \(12 caractères minimum, au moins un chiffre\).) Tj ET
+BT /F1 12 Tf 56 356 Td () Tj ET
+BT /F2 14 Tf 56 337 Td (3. Sécurité au quotidien) Tj ET
+BT /F1 10 Tf 56 322 Td (Toutes les données \(dossiers patients, devis, stocks, journaux, images,) Tj ET
+BT /F1 10 Tf 56 307 Td (radios, paramètres\) sont chiffrées sur le disque \(AES-256\).) Tj ET
+BT /F1 10 Tf 56 292 Td (- Verrouillage : bouton cadenas en haut à droite, ou touche F12, ou fermeture) Tj ET
+BT /F1 10 Tf 56 277 Td (  automatique après une période d'inactivité réglable. Le voile de verrouillage) Tj ET
+BT /F1 10 Tf 56 262 Td (  masque tout le contenu ; seul le mot de passe le lève. Fermer la fenêtre ou) Tj ET
+BT /F1 10 Tf 56 247 Td (  appuyer sur Échap ne déverrouille jamais ; la session se verrouille aussi si vous) Tj ET
+BT /F1 10 Tf 56 232 Td (  verrouillez votre session Windows ;) Tj ET
+BT /F1 10 Tf 56 217 Td (- après 5 mots de passe faux, un délai croissant s'applique \(2 s, 4 s, 8 s...\) ;) Tj ET
+BT /F1 10 Tf 56 202 Td (- rôles : praticien, assistante, administrateur. Chaque rôle a des droits) Tj ET
+BT /F1 10 Tf 56 187 Td (  distincts \(par exemple, seul un praticien ou un administrateur peut effacer) Tj ET
+BT /F1 10 Tf 56 172 Td (  définitivement un dossier\) ;) Tj ET
+BT /F1 10 Tf 56 157 Td (- journal d'audit : chaque action sensible est enregistrée et chaînée) Tj ET
+BT /F1 10 Tf 56 142 Td (  cryptographiquement. Son intégrité se vérifie dans Paramètres > RGPD.) Tj ET
+BT /F1 12 Tf 56 125 Td () Tj ET
+BT /F2 14 Tf 56 106 Td (4. Sauvegardes) Tj ET
+BT /F1 10 Tf 56 91 Td (Une sauvegarde chiffrée se fait chaque jour au démarrage et à la fermeture) Tj ET
+BT /F1 7 Tf 56 42 Td (ToothVibe - page 1/3) Tj ET
 endstream
 endobj
 7 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
 endobj
 8 0 obj
-<< /Length 3815 >>
+<< /Length 4030 >>
 stream
-BT /F1 8 Tf 56 802 Td (Guide utilisateur ToothVibe 1.0) Tj ET
+BT /F1 8 Tf 56 802 Td (Guide utilisateur ToothVibe 1.0.1) Tj ET
 0.7 w 56 798 m 539 798 l S
-BT /F1 10 Tf 56 771 Td (4 hebdomadaires, 12 mensuelles. Dossier réglable dans Paramètres > Données,) Tj ET
-BT /F1 10 Tf 56 756 Td (y compris un dossier réseau. Restauration d'un clic : Paramètres > Données >) Tj ET
-BT /F1 10 Tf 56 741 Td (Restaurer : choisissez une archive, l'intégrité est vérifiée avant tout) Tj ET
-BT /F1 10 Tf 56 726 Td (remplacement et un instantané de sécurité de l'état actuel est pris.) Tj ET
-BT /F1 12 Tf 56 709 Td () Tj ET
-BT /F2 14 Tf 56 690 Td (5. Dossier sur un NAS \(plusieurs postes\)) Tj ET
-BT /F1 10 Tf 56 675 Td (Paramètres > Données > Dossier des données : indiquez un chemin réseau) Tj ET
-BT /F1 10 Tf 56 660 Td (\(par exemple \\\\NAS\\ToothVibe\). Un seul poste écrit à la fois ; les autres) Tj ET
-BT /F1 10 Tf 56 645 Td (postes ouvriront en lecture seule avec un message clair. En cas de coupure) Tj ET
-BT /F1 10 Tf 56 630 Td (réseau, l'application passe en lecture seule et réessaie : aucune donnée) Tj ET
-BT /F1 10 Tf 56 615 Td (n'est perdue. Verrouillez puis fermez l'application avant d'éteindre le poste) Tj ET
-BT /F1 10 Tf 56 600 Td (titulaire pour libérer le dossier.) Tj ET
-BT /F1 12 Tf 56 583 Td () Tj ET
-BT /F2 14 Tf 56 564 Td (6. Licence et essai) Tj ET
-BT /F1 10 Tf 56 549 Td (ToothVibe démarre en période d'essai de 14 jours, sans carte bancaire.) Tj ET
-BT /F1 10 Tf 56 534 Td (Pour activer une licence : Paramètres > Licence > Installer un fichier de) Tj ET
-BT /F1 10 Tf 56 519 Td (licence, puis choisissez le fichier .tvlic fourni par l'éditeur. Après) Tj ET
-BT /F1 10 Tf 56 504 Td (l'expiration, un délai de courtoisie de 15 jours s'applique, puis le logiciel) Tj ET
-BT /F1 10 Tf 56 489 Td (passe en lecture seule : vos données restent consultables et exportables,) Tj ET
-BT /F1 10 Tf 56 474 Td (jamais bloquées.) Tj ET
-BT /F1 12 Tf 56 457 Td () Tj ET
-BT /F2 14 Tf 56 438 Td (7. Vos données et le RGPD) Tj ET
-BT /F1 10 Tf 56 423 Td (- Export d'un dossier : bouton Exporter \(fiche patient\) : archive ZIP avec) Tj ET
-BT /F1 10 Tf 56 408 Td (  résumé PDF, données JSON et fichiers d'origine ;) Tj ET
-BT /F1 10 Tf 56 393 Td (- Effacement définitif : bouton Supprimer définitivement. Tout le dossier) Tj ET
-BT /F1 10 Tf 56 378 Td (  \(identité, odontogramme, actes, devis, images, documents\) est effacé de) Tj ET
-BT /F1 10 Tf 56 363 Td (  façon sécurisée ; il ne reste qu'une entrée anonymisée dans le journal ;) Tj ET
-BT /F1 10 Tf 56 348 Td (- consentements, durée de conservation et registre RGPD : onglet RGPD.) Tj ET
-BT /F1 12 Tf 56 331 Td () Tj ET
-BT /F2 14 Tf 56 312 Td (8. Conseiller IA \(optionnel\)) Tj ET
-BT /F1 10 Tf 56 297 Td (Un conseiller rédactionnel peut aider à préparer courriers et comptes rendus.) Tj ET
-BT /F1 10 Tf 56 282 Td (Il faut fournir sa propre clé d'accès à un service compatible \(par exemple) Tj ET
-BT /F1 10 Tf 56 267 Td (Mistral\) dans Paramètres > IA. Avant chaque envoi, les données identifiantes) Tj ET
-BT /F1 10 Tf 56 252 Td (sont remplacées par des jetons \(le prévisualiseur montre exactement ce qui) Tj ET
-BT /F1 10 Tf 56 237 Td (part\). Le service est désactivé par défaut : rien ne part sans votre accord.) Tj ET
-BT /F1 10 Tf 56 222 Td (Le résultat n'est jamais un diagnostic ; la validation reste de la responsabilité) Tj ET
-BT /F1 10 Tf 56 207 Td (du praticien.) Tj ET
-BT /F1 12 Tf 56 190 Td () Tj ET
-BT /F2 14 Tf 56 171 Td (9. En cas de problème) Tj ET
-BT /F1 10 Tf 56 156 Td (Un journal technique sans données patient est écrit à chaque plantage.) Tj ET
-BT /F1 10 Tf 56 141 Td (Aide > À propos > Envoyer au support ouvre un e-mail pré-rempli avec le) Tj ET
-BT /F1 10 Tf 56 126 Td (journal attaché. Merci d'utiliser ToothVibe.) Tj ET
-BT /F1 7 Tf 56 42 Td (ToothVibe - page 2/2) Tj ET
+BT /F1 10 Tf 56 771 Td (\(si l'option est activée\), plus une hebdomadaire le lundi et une mensuelle) Tj ET
+BT /F1 10 Tf 56 756 Td (le 1er du mois. Conservation automatique : 7 sauvegardes quotidiennes,) Tj ET
+BT /F1 10 Tf 56 741 Td (4 hebdomadaires, 12 mensuelles. Dossier réglable dans Paramètres > Données,) Tj ET
+BT /F1 10 Tf 56 726 Td (y compris un dossier réseau. Restauration d'un clic : Paramètres > Données >) Tj ET
+BT /F1 10 Tf 56 711 Td (Restaurer : choisissez une archive, l'intégrité est vérifiée avant tout) Tj ET
+BT /F1 10 Tf 56 696 Td (remplacement et un instantané de sécurité de l'état actuel est pris.) Tj ET
+BT /F1 12 Tf 56 679 Td () Tj ET
+BT /F2 14 Tf 56 660 Td (5. Dossier sur un NAS \(plusieurs postes\)) Tj ET
+BT /F1 10 Tf 56 645 Td (Paramètres > Données > Dossier des données : indiquez un chemin réseau) Tj ET
+BT /F1 10 Tf 56 630 Td (\(par exemple \\\\NAS\\ToothVibe\). Un seul poste écrit à la fois ; les autres) Tj ET
+BT /F1 10 Tf 56 615 Td (postes ouvriront en lecture seule avec un message clair. En cas de coupure) Tj ET
+BT /F1 10 Tf 56 600 Td (réseau, l'application passe en lecture seule et réessaie : aucune donnée) Tj ET
+BT /F1 10 Tf 56 585 Td (n'est perdue. Verrouillez puis fermez l'application avant d'éteindre le poste) Tj ET
+BT /F1 10 Tf 56 570 Td (titulaire pour libérer le dossier.) Tj ET
+BT /F1 12 Tf 56 553 Td () Tj ET
+BT /F2 14 Tf 56 534 Td (6. Licence et essai) Tj ET
+BT /F1 10 Tf 56 519 Td (ToothVibe démarre en période d'essai de 14 jours, sans carte bancaire.) Tj ET
+BT /F1 10 Tf 56 504 Td (Pour activer une licence : Paramètres > Licence > Installer un fichier de) Tj ET
+BT /F1 10 Tf 56 489 Td (licence, puis choisissez le fichier .tvlic fourni par l'éditeur. Après) Tj ET
+BT /F1 10 Tf 56 474 Td (l'expiration, un délai de courtoisie de 15 jours s'applique, puis le logiciel) Tj ET
+BT /F1 10 Tf 56 459 Td (passe en lecture seule : vos données restent consultables et exportables,) Tj ET
+BT /F1 10 Tf 56 444 Td (jamais bloquées.) Tj ET
+BT /F1 12 Tf 56 427 Td () Tj ET
+BT /F2 14 Tf 56 408 Td (7. Vos données et le RGPD) Tj ET
+BT /F1 10 Tf 56 393 Td (- Export d'un dossier : bouton Exporter \(fiche patient\) : archive ZIP avec) Tj ET
+BT /F1 10 Tf 56 378 Td (  résumé PDF, données JSON et fichiers d'origine ;) Tj ET
+BT /F1 10 Tf 56 363 Td (- Effacement définitif : bouton Supprimer définitivement. Tout le dossier) Tj ET
+BT /F1 10 Tf 56 348 Td (  \(identité, odontogramme, actes, devis, images, documents\) est effacé de) Tj ET
+BT /F1 10 Tf 56 333 Td (  façon sécurisée ; il ne reste qu'une entrée anonymisée dans le journal ;) Tj ET
+BT /F1 10 Tf 56 318 Td (  les archives de sauvegarde créées avant l'effacement sont signalées :) Tj ET
+BT /F1 10 Tf 56 303 Td (  l'oubli n'est total qu'une fois supprimées ;) Tj ET
+BT /F1 10 Tf 56 288 Td (- consentements, durée de conservation et registre RGPD : onglet RGPD.) Tj ET
+BT /F1 12 Tf 56 271 Td () Tj ET
+BT /F2 14 Tf 56 252 Td (8. Conseiller IA \(optionnel\)) Tj ET
+BT /F1 10 Tf 56 237 Td (Un conseiller rédactionnel peut aider à préparer courriers et comptes rendus.) Tj ET
+BT /F1 10 Tf 56 222 Td (Il faut fournir sa propre clé d'accès à un service compatible \(par exemple) Tj ET
+BT /F1 10 Tf 56 207 Td (Mistral\) dans Paramètres > IA. Avant chaque envoi, les données identifiantes) Tj ET
+BT /F1 10 Tf 56 192 Td (sont remplacées par des jetons \(le prévisualiseur montre exactement ce qui) Tj ET
+BT /F1 10 Tf 56 177 Td (part\). Le service est désactivé par défaut : rien ne part sans votre accord.) Tj ET
+BT /F1 10 Tf 56 162 Td (Le résultat n'est jamais un diagnostic ; la validation reste de la responsabilité) Tj ET
+BT /F1 10 Tf 56 147 Td (du praticien.) Tj ET
+BT /F1 12 Tf 56 130 Td () Tj ET
+BT /F2 14 Tf 56 111 Td (9. En cas de problème) Tj ET
+BT /F1 10 Tf 56 96 Td (Un journal technique sans données patient est écrit à chaque plantage.) Tj ET
+BT /F1 7 Tf 56 42 Td (ToothVibe - page 2/3) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 10 0 R >>
+endobj
+10 0 obj
+<< /Length 323 >>
+stream
+BT /F1 8 Tf 56 802 Td (Guide utilisateur ToothVibe 1.0.1) Tj ET
+0.7 w 56 798 m 539 798 l S
+BT /F1 10 Tf 56 771 Td (Aide > À propos > Envoyer au support ouvre un e-mail pré-rempli avec le) Tj ET
+BT /F1 10 Tf 56 756 Td (journal attaché. Merci d'utiliser ToothVibe.) Tj ET
+BT /F1 7 Tf 56 42 Td (ToothVibe - page 3/3) Tj ET
 endstream
 endobj
 xref
-0 9
+0 11
 0000000000 65535 f
 0000000010 00000 n
 0000000062 00000 n
-0000000128 00000 n
-0000000228 00000 n
-0000000333 00000 n
-0000000472 00000 n
-0000004647 00000 n
-0000004786 00000 n
+0000000134 00000 n
+0000000234 00000 n
+0000000339 00000 n
+0000000478 00000 n
+0000004618 00000 n
+0000004757 00000 n
+0000008845 00000 n
+0000008985 00000 n
 trailer
-<< /Size 9 /Root 1 0 R >>
+<< /Size 11 /Root 1 0 R >>
 startxref
-8659
+9366
 %%EOF

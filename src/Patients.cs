@@ -711,16 +711,102 @@ namespace ToothVibe
                     return;
                 try
                 {
+                    DateTime eraseUtc = DateTime.UtcNow;
                     int n = Store.ErasePatient(_patient);
                     List<string> orphans = Store.SweepOrphanFiles();
                     Ui.Notify("Dossier efface (" + n + " fichier(s) supprime(s) de facon securisee" +
                         (orphans.Count > 0 ? ", " + orphans.Count + " fichier(s) orphelin(s) nettoyes" : "") + ").");
+                    // RGPD : les archives chiffrees creees avant l'effacement
+                    // contiennent encore le dossier : avertissement obligatoire.
+                    List<BackupInfo> stale = BackupEngine.BackupsBefore(BackupEngine.TargetFolder(), eraseUtc.AddSeconds(-2));
+                    if (stale.Count > 0)
+                        WarnStaleBackups(_patient.FullName(), stale);
                     _host.NavTo("patients");
                 }
                 catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
             };
             card.Controls.Add(erase);
             return card;
+        }
+
+        // Avertissement obligatoire apres un effacement RGPD : tant qu'une
+        // archive anterieure existe, l'oubli n'est pas total. L'admin peut
+        // supprimer ces archives de facon securisee ou creer une sauvegarde
+        // propre post-effacement (les anciennes restant a supprimer).
+        private void WarnStaleBackups(string patientName, List<BackupInfo> stale)
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("L'oubli n'est PAS total.\n\n");
+            sb.Append("Ces archives chiffrees ont ete creees AVANT l'effacement et contiennent encore le dossier ");
+            sb.Append(patientName);
+            sb.Append(" :\n\n");
+            foreach (BackupInfo b in stale)
+                sb.Append("  - " + System.IO.Path.GetFileName(b.Path) + "  (" + b.Date.ToString("dd/MM/yyyy HH:mm") + ")\n");
+            sb.Append("\nTant qu'une de ces archives existe, les donnees du dossier restent recuperables.\n");
+            sb.Append("Supprimez-les de facon securisee, ou creez une sauvegarde propre apres effacement.\n");
+            sb.Append("(Une sauvegarde post-effacement ne remplace pas la suppression des anciennes.)");
+
+            using (Form f = new Form())
+            {
+                f.Text = "ToothVibe - archives anterieures a l'effacement";
+                f.FormBorderStyle = FormBorderStyle.FixedDialog;
+                f.StartPosition = FormStartPosition.CenterParent;
+                f.MinimizeBox = false;
+                f.MaximizeBox = false;
+                f.ShowInTaskbar = false;
+                f.ClientSize = new Size(660, 300);
+
+                Label txt = new Label();
+                txt.Text = sb.ToString();
+                txt.Font = new Font("Segoe UI", 9f);
+                txt.ForeColor = Theme.Text;
+                txt.SetBounds(14, 12, 632, 216);
+
+                FlatButton del = FlatButton.DangerBtn("Supprimer ces archives (securise)");
+                del.SetBounds(14, 240, 240, 38);
+                del.Click += delegate
+                {
+                    try
+                    {
+                        foreach (BackupInfo b in stale) BackupEngine.SecureDeleteBackup(b.Path);
+                        Store.Audit("gdpr.archivepurge", "cabinet", "",
+                            stale.Count + " archive(s) de sauvegarde anterieure(s) a un effacement RGPD supprimees de facon securisee");
+                        Store.SaveSettings();
+                        Ui.Notify(FindForm(), stale.Count + " archive(s) supprime(s) de facon securisee :\nl'effacement est maintenant complet.");
+                        f.Close();
+                    }
+                    catch (Exception ex) { Ui.Error(f, ex.Message); }
+                };
+
+                FlatButton fresh = FlatButton.SecondaryBtn("Creer une sauvegarde apres effacement");
+                fresh.SetBounds(262, 240, 250, 38);
+                fresh.Click += delegate
+                {
+                    try
+                    {
+                        string p = BackupEngine.CreatePostEraseBackup(BackupEngine.TargetFolder());
+                        Store.Audit("backup.postgdpr", "cabinet", "", "Sauvegarde propre creee apres un effacement RGPD : " + System.IO.Path.GetFileName(p));
+                        Store.SaveSettings();
+                        Ui.Notify(FindForm(), "Sauvegarde post-effacement creee.\nPensez a supprimer les anciennes archives listees.");
+                        f.Close();
+                    }
+                    catch (Exception ex) { Ui.Error(f, ex.Message); }
+                };
+
+                FlatButton later = FlatButton.SecondaryBtn("Plus tard");
+                later.SetBounds(520, 240, 126, 38);
+                later.Click += delegate
+                {
+                    Ui.Info(f, "Sans suppression des archives listees, l'effacement RGPD du dossier n'est pas complet : les donnees restent recuperables dans ces archives chiffrees.");
+                    f.Close();
+                };
+
+                f.Controls.Add(txt);
+                f.Controls.Add(del);
+                f.Controls.Add(fresh);
+                f.Controls.Add(later);
+                f.ShowDialog(FindForm());
+            }
         }
 
         // ---------------- Schema ----------------

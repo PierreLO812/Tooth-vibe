@@ -84,6 +84,9 @@ static class Tests
             TestZipPdf();
             TestThrottle();
             TestFilesStore();
+            TestBackupSchedule();
+            TestWriteFailure();
+            TestShellWhitelist();
         }
         catch (Exception ex)
         {
@@ -190,7 +193,13 @@ static class Tests
     {
         string dir = SetupDir("vault");
         string phrase = Vault.CreateNew(dir);
-        Check(phrase.Length >= 12, "Coffre : phrase de recuperation generee (" + phrase.Length + " caracteres)");
+        System.Text.RegularExpressions.Regex codeRe = new System.Text.RegularExpressions.Regex(
+            "^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){5}$");
+        Check(codeRe.IsMatch(phrase), "Coffre : code de recuperation au format attendu (6 groupes de 4)");
+        CheckEq(phrase.Replace("-", "").Length, 24, "Coffre : 24 caracteres = 120 bits d'entropie (>= 80)");
+        Check(phrase.IndexOf('I') < 0 && phrase.IndexOf('L') < 0 && phrase.IndexOf('O') < 0 && phrase.IndexOf('U') < 0,
+            "Coffre : alphabet base32 sans caracteres ambigus");
+        Check(phrase.Length >= 12, "Coffre : code de recuperation generee (" + phrase.Length + " caracteres)");
         Check(File.Exists(Vault.KeyPathFor(dir)), "Coffre : fichier de cle cree");
         Check(Vault.Unlocked && Vault.MasterKey != null && Vault.MasterKey.Length == 32, "Coffre deverrouille apres creation");
 
@@ -348,6 +357,18 @@ static class Tests
         denied = false;
         try { Store.EnsureCan("settings.write"); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
         Check(denied, "RBAC : parametres refus pour praticien");
+        denied = false;
+        try { Store.SetAiKey("cle-ia"); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
+        Check(denied, "RBAC : SetAiKey refuse pour praticien (settings.write)");
+        denied = false;
+        try { Store.SaveSettings(); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
+        Check(denied, "RBAC : SaveSettings refuse pour praticien");
+        denied = false;
+        try { Store.SaveUserPassword(assist, "MotDePasse123"); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
+        Check(denied, "RBAC : reinitialisation de mot de passe reservee a l'admin");
+        denied = false;
+        try { Store.DeactivateUser(assist); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
+        Check(denied, "RBAC : desactivation de compte reservee a l'admin");
         bool prattCanActe = true;
         try { Acte a = new Acte(); a.PatientId = p.Id; a.Libelle = "Detartrage"; a.Date = "2024-01-10"; Store.SaveActe(a); } catch { prattCanActe = false; }
         Check(prattCanActe, "RBAC : praticien enregistre un acte");
@@ -362,6 +383,15 @@ static class Tests
         Check(canExport, "RBAC : export reste autorise en lecture seule");
         LicenseState.ReadOnly = false;
         Store.CurrentUser = admin;
+
+        // gestion des comptes par l'admin (couche donnees)
+        bool selfRefused = false;
+        try { Store.DeactivateUser(admin); } catch (Exception ex) { selfRefused = ex.Message.Contains("propre compte"); }
+        Check(selfRefused, "RBAC : impossible de desactiver son propre compte");
+        bool pwOk = true;
+        try { Store.SaveUserPassword(assist, "NouveauMot2Passe"); } catch { pwOk = false; }
+        Check(pwOk && Store.CheckPassword("NouveauMot2Passe", assist.PasswordHash),
+            "RBAC : admin reinitialise un mot de passe (verifie)");
     }
 
     static void TestGdprErase()
@@ -402,6 +432,16 @@ static class Tests
         string pathF = Store.FilePath(f);
         Check(File.Exists(pathF), "RGPD : fichier present avant effacement");
 
+        // etat pre-effacement : instantane .bak + archives de sauvegarde
+        // qui contiennent encore le dossier
+        Store.Save();
+        Store.Save();   // data.tvdb + data.tvdb.bak (avec le patient)
+        string bdir = Path.Combine(dir, "backups");
+        BackupEngine.CreateBackup(bdir, "daily");
+        System.Threading.Thread.Sleep(1100);
+        BackupEngine.CreateBackup(bdir, "daily");
+        DateTime eraseUtc = DateTime.UtcNow;
+
         int before = Store.Data.Audit.Count;
         int deleted = Store.ErasePatient(p);
         CheckEq(deleted, 2, "RGPD : 2 fichiers supprimes de facon securisee");
@@ -429,6 +469,72 @@ static class Tests
 
         int brokenAt;
         Check(Store.VerifyAuditChain(out brokenAt), "RGPD : chaine d'audit intacte apres effacement");
+
+        // --- (1a) l'instantane data.tvdb.bak ne contient plus le dossier ---
+        string bakPath = Path.Combine(dir, Store.ContainerName) + ".bak";
+        Check(File.Exists(bakPath), "RGPD : instantane .bak regenere apres effacement");
+        byte[] bakCipher = File.ReadAllBytes(bakPath);
+        byte[] bakPlain;
+        Check(AesBox.TryDecrypt(Vault.MasterKey, bakCipher, out bakPlain), "RGPD : instantane .bak dechiffrable");
+        System.Web.Script.Serialization.JavaScriptSerializer bakJson = new System.Web.Script.Serialization.JavaScriptSerializer();
+        AppData bakData = bakJson.Deserialize<AppData>(Encoding.UTF8.GetString(bakPlain));
+        bool bakHasPatient = false;
+        if (bakData != null && bakData.Patients != null)
+        {
+            foreach (Patient bp in bakData.Patients)
+                if (bp.Nom == "Meyer" || bp.Prenom == "Alice" || bp.NumeroSecu == "2900314123457") bakHasPatient = true;
+        }
+        Check(!bakHasPatient, "RGPD : aucun patient Meyer dans data.tvdb.bak");
+        bool bakAuditClean = true;
+        if (bakData != null && bakData.Audit != null)
+        {
+            foreach (AuditEntry be in bakData.Audit)
+                if (be.Summary.Contains("Meyer") || be.Summary.Contains("2900314123457")) bakAuditClean = false;
+        }
+        Check(bakAuditClean, "RGPD : audit de l'instantane .bak anonymise");
+
+        // --- (1b) TOUT l'historique d'audit est anonymise ---
+        bool liveAuditClean = true;
+        foreach (AuditEntry e2 in Store.Data.Audit)
+        {
+            if (e2.Action == "patient.erase") continue;   // l'evenement d'effacement reste
+            if (e2.Summary.Contains("Meyer") || e2.Summary.Contains("2900314123457") ||
+                e2.PatientId == pid || (e2.EntityType == "patient" && e2.EntityId == pid))
+                liveAuditClean = false;
+        }
+        Check(liveAuditClean, "RGPD : plus aucune trace nominative dans l'audit vivant");
+
+        // --- (1c) archives anterieures a l'effacement detectees ---
+        List<BackupInfo> stale = BackupEngine.BackupsBefore(bdir, eraseUtc);
+        CheckEq(stale.Count, 2, "RGPD : 2 archives anterieures a l'effacement detectees");
+        foreach (BackupInfo b in stale) Check(File.Exists(b.Path), "RGPD : archive anterieure listee existante");
+        // preuve du risque : une archive anterieure contient bien le dossier
+        byte[] staleCipher = File.ReadAllBytes(stale[0].Path);
+        byte[] stalePlain;
+        Check(AesBox.TryDecrypt(Vault.MasterKey, staleCipher, out stalePlain), "RGPD : archive anterieure dechiffrable");
+        Dictionary<string, byte[]> staleEntries = BackupEngine.ReadArchive(stalePlain);
+        byte[] staleContainer;
+        Check(AesBox.TryDecrypt(Vault.MasterKey, staleEntries["data"], out staleContainer), "RGPD : conteneur de l'archive anterieure dechiffrable");
+        Check(Encoding.UTF8.GetString(staleContainer).Contains("Meyer"), "RGPD : l'archive anterieure contient bien le dossier efface");
+        // suppression securisee des archives anterieures
+        foreach (BackupInfo b in stale) BackupEngine.SecureDeleteBackup(b.Path);
+        CheckEq(BackupEngine.BackupsBefore(bdir, eraseUtc).Count, 0, "RGPD : plus aucune archive anterieure apres purge");
+        // sauvegarde propre post-effacement : elle ne doit pas etre comptee
+        string postPath = BackupEngine.CreatePostEraseBackup(bdir);
+        Check(File.Exists(postPath), "RGPD : sauvegarde post-effacement creee");
+        CheckEq(BackupEngine.BackupsBefore(bdir, eraseUtc).Count, 0, "RGPD : la sauvegarde post-effacement n'est pas anterieure");
+        // et elle ne contient pas le dossier : decodage de l'archive interne
+        byte[] postCipher = File.ReadAllBytes(postPath);
+        byte[] postPlain;
+        Check(AesBox.TryDecrypt(Vault.MasterKey, postCipher, out postPlain), "RGPD : archive post-effacement dechiffrable");
+        Dictionary<string, byte[]> postEntries = BackupEngine.ReadArchive(postPlain);
+        Check(postEntries.ContainsKey("data"), "RGPD : archive post-effacement complete");
+        byte[] postContainer;
+        Check(AesBox.TryDecrypt(Vault.MasterKey, postEntries["data"], out postContainer), "RGPD : conteneur de l'archive post-effacement dechiffrable");
+        string postJson = Encoding.UTF8.GetString(postContainer);
+        Check(!postJson.Contains("Meyer") && !postJson.Contains("2900314123457"), "RGPD : archive post-effacement sans le dossier");
+        // purge finale pour ne pas laisser d'archives contenant le dossier
+        BackupEngine.SecureDeleteBackup(postPath);
     }
 
     static void TestAuditChain()
@@ -819,12 +925,131 @@ static class Tests
 
         string tmp = Store.MaterializeFile(f);
         Check(File.Exists(tmp) && EqualsBytes(File.ReadAllBytes(tmp), content), "Fichiers : copie temporaire dechiffree");
+        Check(tmp.StartsWith(Store.TempDir, StringComparison.OrdinalIgnoreCase), "Fichiers : temporaire dans le repertoire prive (pas le dossier temp systeme)");
         Store.CleanupTempFiles();
         Check(!File.Exists(tmp), "Fichiers : temporaires supprimes au menage");
+
+        // restes d'un plantage : le balayage du repertoire prive les efface
+        string tmp2 = Store.MaterializeFile(f);
+        Check(File.Exists(tmp2), "Fichiers : nouveau temporaire materialise");
+        Store.SweepTempDir();
+        Check(!File.Exists(tmp2), "Fichiers : balayage du repertoire prive (restes de plantage effaces)");
 
         Store.DeleteFile(f);
         Check(!File.Exists(path) && Store.Data.Files.Count == 0, "Fichiers : suppression securisee (disque + metadonnees)");
         CheckEq(Store.SweepOrphanFiles().Count, 0, "Fichiers : aucun orphelin apres suppression");
+    }
+
+    // ------------------------------------------------------------------
+    // Sauvegardes planifiees : quotidienne + hebdomadaire le lundi +
+    // mensuelle le 1er du mois (2024-01-01 = lundi ET 1er du mois).
+    // ------------------------------------------------------------------
+    static void TestBackupSchedule()
+    {
+        string dir = SetupDir("schedule");
+        Vault.CreateNew(dir);
+        Store.DataDir = dir;
+        Store.Data = new AppData();
+        Store.CurrentUser = Admin();
+        Store.Save();
+
+        DateTime monday1st = new DateTime(2024, 1, 1);
+        DateTime tuesday = new DateTime(2024, 1, 2);
+
+        Check(BackupEngine.ShouldRun("daily", tuesday, ""), "Planning : quotidienne due chaque jour");
+        Check(!BackupEngine.ShouldRun("daily", tuesday, tuesday.ToString("yyyy-MM-dd")), "Planning : quotidienne deja faite ce jour");
+        Check(BackupEngine.ShouldRun("weekly", monday1st, ""), "Planning : hebdomadaire due le lundi");
+        Check(!BackupEngine.ShouldRun("weekly", tuesday, ""), "Planning : hebdomadaire refusee un mardi");
+        Check(!BackupEngine.ShouldRun("weekly", monday1st, monday1st.ToString("yyyy-MM-dd")), "Planning : hebdomadaire deja faite cette semaine");
+        Check(BackupEngine.ShouldRun("monthly", monday1st, ""), "Planning : mensuelle due le 1er du mois");
+        DateTime day2 = new DateTime(2024, 1, 2);
+        Check(!BackupEngine.ShouldRun("monthly", day2, ""), "Planning : mensuelle refusee le 2 du mois");
+
+        // un lundi 1er : les trois archives sont creees d'un coup
+        Store.Data.Settings.BackupFolder = "";
+        BackupEngine.MaybeScheduled(monday1st);
+        List<BackupInfo> after = BackupEngine.ListBackups(BackupEngine.TargetFolder());
+        CheckEq(after.FindAll(b => b.Kind == "daily").Count, 1, "Planning : quotidienne creee");
+        CheckEq(after.FindAll(b => b.Kind == "weekly").Count, 1, "Planning : hebdomadaire creee le lundi");
+        CheckEq(after.FindAll(b => b.Kind == "monthly").Count, 1, "Planning : mensuelle creee le 1er");
+        CheckEq(Store.Data.Settings.LastDailyBackup, "2024-01-01", "Planning : date quotidienne gravee");
+        CheckEq(Store.Data.Settings.LastWeeklyBackup, "2024-01-01", "Planning : date hebdo gravee");
+        CheckEq(Store.Data.Settings.LastMonthlyBackup, "2024-01-01", "Planning : date mensuelle gravee");
+
+        // rappel le meme jour : rien de nouveau
+        BackupEngine.MaybeScheduled(monday1st);
+        CheckEq(BackupEngine.ListBackups(BackupEngine.TargetFolder()).Count, after.Count, "Planning : pas de doublon le meme jour");
+
+        // un mardi suivant : quotidienne nouvelle, pas d'hebdo ni de mensuelle
+        BackupEngine.MaybeScheduled(tuesday);
+        List<BackupInfo> next = BackupEngine.ListBackups(BackupEngine.TargetFolder());
+        CheckEq(next.FindAll(b => b.Kind == "daily").Count, 2, "Planning : nouvelle quotidienne le lendemain");
+        CheckEq(next.FindAll(b => b.Kind == "weekly").Count, 1, "Planning : pas de nouvelle hebdo un mardi");
+        CheckEq(next.FindAll(b => b.Kind == "monthly").Count, 1, "Planning : pas de nouvelle mensuelle le 2");
+    }
+
+    // ------------------------------------------------------------------
+    // Coupure NAS/disque en cours de session : bascule en lecture seule
+    // avec message, jamais de perte silencieuse.
+    // ------------------------------------------------------------------
+    static void TestWriteFailure()
+    {
+        string dir = SetupDir("writefail");
+        Vault.CreateNew(dir);
+        Store.DataDir = dir;
+        Store.Data = new AppData();
+        Store.CurrentUser = Admin();
+        Store.Save();
+        Check(!Store.WritesBlocked, "Coupure : ecriture normale au depart");
+
+        // le dossier de donnees devient inaccessbile (lecteur inexistant)
+        string ghostDir = "Q:\\\\ToothVibe-manquant";
+        Store.DataDir = ghostDir;
+        Store.Save();
+        Check(Store.WritesBlocked, "Coupure : bascule en lecture seule apres echec d'ecriture");
+        Check(Store.WritesBlockedReason.Length > 0, "Coupure : raison renseignee");
+        Check(Store.UiAlerts.Count > 0, "Coupure : message affiche a l'utilisateur");
+        bool denied = false;
+        try { Patient p = new Patient(); p.Nom = "X"; Store.SavePatient(p); }
+        catch (Exception ex) { denied = ex.Message.Contains("verrouille") || ex.Message.Contains("lecture seule"); }
+        Check(denied, "Coupure : toute ecriture ulterieure refusee");
+
+        // retour a la normale (le dossier redevient accessible)
+        Store.DataDir = dir;
+        Store.WritesBlocked = false;
+        Store.WritesBlockedReason = "";
+        Patient ok = new Patient(); ok.Nom = "Retour";
+        Store.SavePatient(ok);
+        CheckEq(Store.Data.Patients.Find(x => x.Nom == "Retour").Nom, "Retour", "Coupure : ecriture restauree apres retour du dossier");
+    }
+
+    // ------------------------------------------------------------------
+    // Ouverture externe : seulement http(s), mailto (support) et
+    // extensions en liste blanche. Aucun executable ni script.
+    // ------------------------------------------------------------------
+    static void TestShellWhitelist()
+    {
+        Check(Shell.IsAllowed("https://example.fr/manifest.json"), "Shell : https autorise");
+        Check(Shell.IsAllowed("http://example.fr"), "Shell : http autorise");
+        Check(Shell.IsAllowed("mailto:support@example.fr?subject=aide"), "Shell : mailto autorise");
+        Check(Shell.IsAllowed("C:\\ToothVibe\\resume.pdf"), "Shell : pdf autorise");
+        Check(Shell.IsAllowed("C:\\ToothVibe\\radio.jpg"), "Shell : jpg autorise");
+        Check(Shell.IsAllowed("C:\\ToothVibe\\scan.stl"), "Shell : stl autorise");
+        Check(Shell.IsAllowed("C:\\ToothVibe\\image.dcm"), "Shell : dcm autorise");
+        Check(Shell.IsAllowed("C:\\ToothVibe\\note.txt"), "Shell : txt autorise");
+        Check(!Shell.IsAllowed("C:\\malware.exe"), "Shell : exe refuse");
+        Check(!Shell.IsAllowed("C:\\malware.bat"), "Shell : bat refuse");
+        Check(!Shell.IsAllowed("C:\\malware.cmd"), "Shell : cmd refuse");
+        Check(!Shell.IsAllowed("C:\\malware.ps1"), "Shell : ps1 refuse");
+        Check(!Shell.IsAllowed("C:\\malware.scr"), "Shell : scr refuse");
+        Check(!Shell.IsAllowed("C:\\raccourci.lnk"), "Shell : lnk refuse");
+        Check(!Shell.IsAllowed("C:\\sansextension"), "Shell : fichier sans extension refuse");
+        Check(!Shell.IsAllowed("file://C:/x.pdf"), "Shell : schema file refuse");
+        Check(!Shell.IsAllowed(""), "Shell : cible vide refuse");
+        Check(!Shell.IsAllowed(null), "Shell : cible nulle refuse");
+        bool refused = false;
+        try { Shell.Open("C:\\malware.exe"); } catch (Exception ex) { refused = ex.Message.Contains("refusee"); }
+        Check(refused, "Shell : Open refuse un executable avec message clair");
     }
 
     static bool EqualsBytes(byte[] a, byte[] b)

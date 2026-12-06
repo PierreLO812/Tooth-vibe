@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.0.1 — Corrections sécurité, RGPD et sauvegardes
+
+### Effacement RGPD complété
+- L'instantané de sécurité `data.tvdb.bak` est **régénéré** après un effacement :
+  le dossier effacé n'y figure plus.
+- **Tout l'historique d'audit du dossier est anonymisé** (action, date et auteur
+  conservés ; résumés nominatifs, numéro de dossier et NIR supprimés), la chaîne
+  d'empreintes est reconstruite.
+- Les **archives de sauvegarde créées avant l'effacement sont détectées** : un
+  avertissement obligatoire les liste et propose leur suppression sécurisée ou
+  la création d'une sauvegarde propre post-effacement. L'application n'affirme
+  jamais un oubli total tant qu'une archive antérieure existe.
+
+### Verrouillage
+- Le verrouillage **ferme toutes les fenêtres secondaires** (visionneuses,
+  devis, IA, dialogues) : rien ne reste visible.
+- Le voile couvre **tout le ClientRectangle** de la fenêtre principale,
+  barre latérale comprise (plus de `Dock.Fill` neutralisé par `Dock.Left`).
+- Blocage croix / Alt+F4 / Échap et verrouillage de session Windows conservés.
+
+### Durcissement
+- `SetAiKey` et **toute sauvegarde de paramètres** exigent le rôle
+  administrateur (`settings.write`), vérifié au niveau des données ;
+  réinitialisation et désactivation de comptes également protégées.
+- Nouveau mot de passe saisi **masqué avec confirmation** (plus de champ clair).
+- Les fichiers déchiffrés pour visualisation externe passent par un
+  **répertoire privé** (pas le dossier temporaire système), effacé au démarrage,
+  à la fermeture **et en cas de plantage**.
+- Ouverture externe restreinte : **http(s), mailto du support et liste blanche
+  d'extensions** uniquement (aucun exécutable, script ou raccourci).
+
+### Sauvegardes
+- **Hebdomadaire le lundi et mensuelle le 1er du mois**, en plus de la
+  quotidienne.
+- Une **coupure du dossier de données (NAS) en cours de session** bascule
+  l'application en lecture seule avec un message clair, comme au démarrage.
+
+### Récupération du coffre
+- Le code de récupération généré à l'installation passe de 4 mots + 2 chiffres
+  (≈ 23 bits) à **24 caractères / 120 bits d'entropie** (base32 sans caractères
+  ambigus), toujours affiché une seule fois avec copie et confirmation.
+
+### Tests
+- Suite étendue à **247 assertions** (instantané `.bak` sans le dossier,
+  archives antérieures détectées et purgeables, audit anonymisé, planning
+  hebdo/mensuel, bascule lecture seule, liste blanche d'ouverture, code de
+  récupération). Compilation 0 erreur / 0 avertissement.
+
 ## 1.0.0 — Première version commerciale
 
 ### Sécurité des données (nouveauté majeure)

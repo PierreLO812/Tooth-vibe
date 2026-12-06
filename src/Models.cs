@@ -31,6 +31,8 @@ namespace ToothVibe
         public string BackupFolder = "";        // dossier de sauvegardes (local ou UNC), vide = dossier donnees/backups
         public bool BackupOnExit = true;
         public string LastDailyBackup = "";     // date ISO de la derniere sauvegarde quotidienne
+        public string LastWeeklyBackup = "";    // date ISO de la derniere sauvegarde hebdomadaire (lundi)
+        public string LastMonthlyBackup = "";    // date ISO de la derniere sauvegarde mensuelle (1er du mois)
         public string UpdateManifestUrl = "";   // manifeste JSON HTTPS facultatif ; vide = verification desactivee
         public int RetentionYears = 10;         // duree de conservation conseillee des dossiers (RGPD)
         public string TrialStartedAt = "";      // date de debut d'essai (yyyy-MM-dd), chiffree dans le conteneur
