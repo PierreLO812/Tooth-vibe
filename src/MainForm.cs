@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -98,7 +98,7 @@ namespace ToothVibe
             if (imported > 0) Ui.Notify(imported + " fichier" + (imported > 1 ? "s" : "") + " importe" + (imported > 1 ? "s" : "") + ".");
             if (errors.Count > 0)
             {
-                Form f = new Form();
+                Form f = new TvForm();
                 f.Text = "Fichiers non importes (" + errors.Count + ")";
                 f.Size = new Size(560, 340);
                 f.StartPosition = FormStartPosition.CenterParent;
@@ -124,7 +124,7 @@ namespace ToothVibe
             if (scans.Count > 1)
             {
                 List<PFile> others = scans.Where(x => x.Id != f.Id).ToList();
-                Form ask = new Form();
+                Form ask = new TvForm();
                 ask.Text = "Ouverture du scan";
                 ask.Size = new Size(430, 170);
                 ask.StartPosition = FormStartPosition.CenterParent;
@@ -160,7 +160,7 @@ namespace ToothVibe
 
         public static void OpenActeForm(IWin32Window owner, Patient p, int fdi, Action onChanged)
         {
-            Form f = new Form();
+            Form f = new TvForm();
             f.Text = fdi > 0 ? "Nouvel acte - dent " + fdi : "Nouvel acte";
             f.Size = new Size(470, 380);
             f.StartPosition = FormStartPosition.CenterParent;
@@ -206,12 +206,12 @@ namespace ToothVibe
             FlatButton ok = FlatButton.PrimaryBtn("Enregistrer l'acte");
             ok.Click += delegate
             {
-                if (string.IsNullOrEmpty(lib.Text.Trim())) { Ui.Error(f, "Le libelle de l'acte est obligatoire."); return; }
+                if (string.IsNullOrEmpty(lib.Text.Trim())) { Ui.Error(f, "Le libellé de l'acte est obligatoire."); return; }
                 int t = 0;
                 string raw = tooth.Text.Trim();
                 if (raw.Length > 0 && (!int.TryParse(raw, out t) || !Fdi.Valid(t)))
                 {
-                    Ui.Error(f, "Numero FDI invalide. Exemples : 16, 21, 36, 51.");
+                    Ui.Error(f, "Numéro FDI invalide. Exemples : 16, 21, 36, 51.");
                     return;
                 }
                 Acte a = new Acte();
@@ -222,7 +222,7 @@ namespace ToothVibe
                 a.Surfaces = faces.Text.Trim().ToUpperInvariant();
                 a.Description = note.Text.Trim();
                 Store.SaveActe(a);
-                Ui.Notify("Acte enregistre.");
+                Ui.Notify("Acte enregistré.");
                 if (onChanged != null) onChanged();
                 f.Close();
             };
@@ -233,9 +233,9 @@ namespace ToothVibe
     }
 
     // ------------------------------------------------------------------
-    // Fenetre principale : barre laterale + pages.
+    // Fenêtre principale : barre latérale + pages.
     // ------------------------------------------------------------------
-    public class MainForm : Form
+    public class MainForm : TvForm
     {
         private Panel _sidebar;
         private Panel _content;
@@ -325,7 +325,7 @@ namespace ToothVibe
             {
                 if (_overlay != null && !_overlay.AllowCloseSession)
                 {
-                    e.Cancel = true;   // Alt+F4 / croix ne ferment pas une session verrouillee
+                    e.Cancel = true;   // Alt+F4 / croix ne ferment pas une session verrouillée
                     return;
                 }
                 Store.Save();
@@ -362,7 +362,7 @@ namespace ToothVibe
         {
             if (Store.CurrentUser == null) return;
             if (_overlay != null) return;
-            // Ferme toutes les fenetres secondaires ouvertes (visionneuses,
+            // Ferme toutes les fenêtres secondaires ouvertes (visionneuses,
             // devis, IA, dialogues) : rien de visible ne doit survivre au
             // verrouillage.
             List<Form> open = new List<Form>();
@@ -376,7 +376,7 @@ namespace ToothVibe
             Store.Audit("auth.lock", "user", Store.CurrentUser.Id, auto ? "Verrouillage automatique (inactivite)" : "Verrouillage manuel");
             Store.Save();
             _overlay = new LockOverlay(this);
-            // Couvre TOUT le ClientRectangle, barre laterale comprise :
+            // Couvre TOUT le ClientRectangle, barre latérale comprise :
             // pas de Dock.Fill (neutralise par un panneau Dock.Left).
             _overlay.Dock = DockStyle.None;
             _overlay.Bounds = this.ClientRectangle;
@@ -442,7 +442,7 @@ namespace ToothVibe
             _licenseBanner.Controls.Add(act);
             Controls.Add(_licenseBanner);
             // ordre de docking (inverse de l'ordre d'ajout) :
-            // bandeau (Top) puis barre laterale (Left) puis contenu (Fill)
+            // bandeau (Top) puis barre latérale (Left) puis contenu (Fill)
             Controls.SetChildIndex(_licenseBanner, 2);
             Controls.SetChildIndex(_sidebar, 1);
             Controls.SetChildIndex(_content, 0);
@@ -459,7 +459,7 @@ namespace ToothVibe
             if (Store.IsAdmin())
             {
                 _navItems.Add(new NavItem("rgpd", "Registre RGPD", "check"));
-                _navItems.Add(new NavItem("settings", "Parametres", "gear"));
+                _navItems.Add(new NavItem("settings", "Paramètrès", "gear"));
             }
             _sidebar.Invalidate();
         }
@@ -554,7 +554,7 @@ namespace ToothVibe
             {
                 if (!Store.IsAdmin())
                 {
-                    Ui.Error(this, "Les parametres sont reserves au role administrateur.");
+                    Ui.Error(this, "Les paramètrès sont reserves au role administrateur.");
                     NavTo("patients");
                     return;
                 }
@@ -595,7 +595,7 @@ namespace ToothVibe
             AutoScroll = true;
 
             // ordre d'ajout inverse de l'ordre visuel (dernier ajoute = en haut)
-            Label legal = Ui.Muted("ToothVibe est un logiciel libre (AGPL-3.0). Aide a la decision : ne constitue pas un diagnostic et ne remplace pas le jugement du praticien. Aucune donnee de sante ne quitte votre ordinateur, sauf envoi explicite au conseiller IA apres consentement.");
+            Label legal = Ui.Muted("ToothVibe est un logiciel libre (AGPL-3.0). Aide a la decision : ne constitue pas un diagnostic et ne remplace pas le jugement du praticien. Aucune donnee de sante ne quitte votre ordinateur, sauf envoi explicite au conseiller IA après consentement.");
             legal.Dock = DockStyle.Bottom;
             legal.Height = 60;
             legal.Padding = new Padding(0, 10, 0, 0);
@@ -626,13 +626,13 @@ namespace ToothVibe
             faqBox.BorderStyle = BorderStyle.None;
             faqBox.Font = new Font("Segoe UI", 9.5f);
             faqBox.Text =
-                "Ou sont mes donnees ?\r\n" +
+                "Ou sont mes données ?\r\n" +
                 "Sur votre ordinateur uniquement, CHIFFREES (AES-256), dans le dossier :\r\n" +
                 Store.DataDir + "\r\n" +
                 "Une phrase de recuperation (donnee lors de l'installation) permet de les rouvrir sur un autre poste.\r\n\r\n" +
                 "Comment sauvegarder ?\r\n" +
-                "ToothVibe cree automatiquement une sauvegarde chiffree quotidienne et a la fermeture,\r\n" +
-                "avec une rotation de 7 jours / 4 semaines / 12 mois. Verifiez dans Parametres que le dossier\r\n" +
+                "ToothVibe créé automatiquement une sauvegarde chiffrée quotidienne et a la fermeture,\r\n" +
+                "avec une rotation de 7 jours / 4 semaines / 12 mois. Verifiez dans Paramètrès que le dossier\r\n" +
                 "de sauvegarde est un disque distinct (externe ou NAS).\r\n\r\n" +
                 "Raccourcis utiles :\r\n" +
                 "Ctrl+K : recherche patient   -   L : verrouiller   -   Echap : fermer une visionneuse\r\n\r\n" +
@@ -708,7 +708,7 @@ namespace ToothVibe
     // ------------------------------------------------------------------
     // A propos : version, licence, mentions legales et tierces parties.
     // ------------------------------------------------------------------
-    public class AboutDialog : Form
+    public class AboutDialog : TvForm
     {
         public AboutDialog()
         {
@@ -729,7 +729,7 @@ namespace ToothVibe
             {
                 Icons.Paint(e.Graphics, "tooth", new Rectangle(16, 16, 30, 30), Color.White);
                 TextRenderer.DrawText(e.Graphics, "ToothVibe " + AppVersion.Current, new Font("Segoe UI", 14f, FontStyle.Bold), new Rectangle(56, 12, 420, 34), Color.White);
-                TextRenderer.DrawText(e.Graphics, "Logiciel de cabinet dentaire - edition locale chiffree", new Font("Segoe UI", 9f), new Rectangle(56, 40, 440, 22), Color.FromArgb(197, 225, 235));
+                TextRenderer.DrawText(e.Graphics, "Logiciel de cabinet dentaire - edition locale chiffrée", new Font("Segoe UI", 9f), new Rectangle(56, 40, 440, 22), Color.FromArgb(197, 225, 235));
             };
             Controls.Add(head);
 
@@ -742,7 +742,7 @@ namespace ToothVibe
             body.BackColor = Theme.Bg;
             body.Font = new Font("Segoe UI", 9.5f);
             body.Text =
-                "Version : " + AppVersion.Current + " (application autonome, donnees chiffrees AES-256)\r\n" +
+                "Version : " + AppVersion.Current + " (application autonome, données chiffrées AES-256)\r\n" +
                 "Licence logicielle : " + LicenseState.StatusText() + "\r\n" +
                 (LicenseState.Current != null ? "Licence accordee a : " + LicenseState.Current.Cabinet + " (plan " + LicenseState.Current.Plan + ")\r\n" : "") +
                 "\r\n" +

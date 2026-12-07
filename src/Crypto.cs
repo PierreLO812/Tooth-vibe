@@ -1,4 +1,4 @@
-// Crypto : chiffrement au repos, gestion de cle, mots de passe.
+﻿// Crypto : chiffrement au repos, gestion de cle, mots de passe.
 // AES-256-CBC + HMAC-SHA256 (encrypt-then-MAC), PBKDF2-HMAC-SHA256 (310 000 iterations),
 // DPAPI (CurrentUser) pour la cle maitresse + phrase de recuperation admin.
 using System;
@@ -63,7 +63,7 @@ namespace ToothVibe
             return "pbkdf2s$" + Iterations + "$" + Hex(salt) + "$" + Hex(hash);
         }
 
-        // Verifie un mot de passe. Si le stockage est un ancien format SHA-1
+        // Vérifié un mot de passe. Si le stockage est un ancien format SHA-1
         // et que le mot de passe est bon, upgraded recoit le nouveau hash.
         public static bool CheckPassword(string password, string stored, out string upgraded)
         {
@@ -130,7 +130,7 @@ namespace ToothVibe
     }
 
     // ------------------------------------------------------------------
-    // Boite chiffree AES-256-CBC + HMAC-SHA256 (encrypt-then-MAC).
+    // Boite chiffrée AES-256-CBC + HMAC-SHA256 (encrypt-then-MAC).
     // Format : "TV1" (3) + version (1) + IV (16) + chiffre + HMAC (32).
     // Le HMAC couvre l'en-tete, l'IV et le chiffre : toute alteration
     // est detectee avant tout decryptage.
@@ -203,7 +203,7 @@ namespace ToothVibe
         {
             byte[] plain;
             if (!TryDecrypt(key, boxed, out plain))
-                throw new CryptographicException("Donnees chiffrees invalides ou alterees.");
+                throw new CryptographicException("Données chiffrées invalides ou alterees.");
             return plain;
         }
 
@@ -216,11 +216,11 @@ namespace ToothVibe
     }
 
     // ------------------------------------------------------------------
-    // Coffre de cle : cle maitresse aleatoire protegee par DPAPI
+    // Coffre de cle : cle maitresse aléatoire protégée par DPAPI
     // (CurrentUser, compte Windows) ET par une phrase de recuperation
     // admin (PBKDF2-SHA256). Le fichier key.tvk vit dans le dossier de
-    // donnees (local ou NAS) : sur un autre poste, la phrase de
-    // recuperation ouvre les donnees.
+    // données (local ou NAS) : sur un autre poste, la phrase de
+    // recuperation ouvre les données.
     // ------------------------------------------------------------------
     public static class Vault
     {
@@ -239,8 +239,8 @@ namespace ToothVibe
             return Path.Combine(dataDir, KeyFileName);
         }
 
-        // Nouveau coffre (premiere utilisation) : retourne la phrase de
-        // recuperation genere, a montrer une seule fois.
+        // Nouveau coffre (première utilisation) : retourne la phrase de
+        // recuperation généré, a montrer une seule fois.
         public static string CreateNew(string dataDir)
         {
             byte[] master = new byte[32];
@@ -387,19 +387,21 @@ namespace ToothVibe
             File.Replace(tmp, path, null);
         }
 
-        // Changement de phrase de recuperation (parametres, role admin).
+        // Changement de phrase de recuperation (paramètrès, role admin).
+        // Meme regle qu'a la création : 24 caractères minimum (le code
+        // généré en fait 24, 120 bits d'entropie).
         public static void ChangeRecoveryPassphrase(string dataDir, string newPassphrase)
         {
             if (!Unlocked || MasterKey == null) throw new InvalidOperationException("Coffre ferme.");
-            if (string.IsNullOrEmpty(newPassphrase) || newPassphrase.Length < 12)
-                throw new Exception("La phrase de recuperation doit contenir au moins 12 caracteres.");
+            if (string.IsNullOrEmpty(newPassphrase) || newPassphrase.Replace("-", "").Length < 24)
+                throw new Exception("La phrase de recuperation doit contenir au moins 24 caractères (comme le code généré a l'installation).");
             WriteKeyFile(dataDir, (byte[])MasterKey.Clone(), newPassphrase);
             UnlockedWithPassphrase = false;
         }
 
         // Code de recuperation a haute entropie : 15 octets aleatoires
         // (120 bits) encodes en base32 lisible (alphabet Crockford, sans
-        // caracteres ambigus I L O U), en 6 groupes de 4 separes par des
+        // caractères ambigus I L O U), en 6 groupes de 4 separes par des
         // tirets. Exemple : 7X4K-M2PQ-A9ZR-3WDH-V6JT-E0B5
         public static string GeneratePassphrase()
         {
@@ -419,7 +421,7 @@ namespace ToothVibe
                 }
             }
             if (bitCount > 0) sb.Append(alphabet[(bitBuf << (5 - bitCount)) & 0x1F]);
-            string code = sb.ToString();   // 24 caracteres = 120 bits
+            string code = sb.ToString();   // 24 caractères = 120 bits
             StringBuilder grouped = new StringBuilder();
             for (int i = 0; i < code.Length; i++)
             {
@@ -429,8 +431,8 @@ namespace ToothVibe
             return grouped.ToString();
         }
 
-        // Petit coffre pour secrets applicatifs (cle IA, acces fournisseurs) :
-        // chiffre avec la cle maitresse, stockable en base64 dans les donnees.
+        // Petit coffre pour secrets applicatifs (cle IA, accès fournisseurs) :
+        // chiffre avec la cle maitresse, stockable en base64 dans les données.
         public static string EncryptString(string plain)
         {
             if (!Unlocked || MasterKey == null) throw new InvalidOperationException("Coffre ferme.");

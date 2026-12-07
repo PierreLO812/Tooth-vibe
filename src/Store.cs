@@ -1,6 +1,6 @@
-// Persistance chiffree : conteneur AES-256 (data.tvdb), coffre de cle,
+﻿// Persistance chiffrée : conteneur AES-256 (data.tvdb), coffre de cle,
 // fichiers chiffres (files/), audit chainé par empreinte, RBAC au niveau
-// donnees, verrou mono-poste pour dossier reseau (NAS).
+// données, verrou mono-poste pour dossier réseau (NAS).
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -12,7 +12,7 @@ using System.Web.Script.Serialization;
 
 namespace ToothVibe
 {
-    // Racine des donnees persistees (serialisees en JSON puis chiffrees).
+    // Racine des données persistees (serialisees en JSON puis chiffrées).
     public class AppData
     {
         public int Version = 2;
@@ -36,12 +36,12 @@ namespace ToothVibe
         public Dictionary<string, int> QuoteSeq = new Dictionary<string, int>();
     }
 
-    // Configuration de demarrage (non sensible, non chiffree) : emplacement
-    // du dossier de donnees (local ou NAS \\NAS\ToothVibe).
+    // Configuration de démarrage (non sensible, non chiffrée) : emplacement
+    // du dossier de données (local ou NAS \\NAS\ToothVibe).
     public static class Boot
     {
         public static string RootDir;      // %APPDATA%\ToothVibe
-        public static string DataFolder;   // dossier reel des donnees chiffrees
+        public static string DataFolder;   // dossier reel des données chiffrées
 
         public static string CfgPath { get { return Path.Combine(RootDir, "boot.cfg"); } }
 
@@ -70,7 +70,7 @@ namespace ToothVibe
         public static void Save()
         {
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("# ToothVibe - configuration de demarrage (emplacement des donnees chiffrees).");
+            sb.AppendLine("# ToothVibe - configuration de démarrage (emplacement des données chiffrées).");
             sb.AppendLine("# Ce fichier ne contient aucune donnee patient.");
             sb.AppendLine("datafolder=" + DataFolder);
             string tmp = CfgPath + ".tmp";
@@ -87,8 +87,14 @@ namespace ToothVibe
         public static User CurrentUser;
         public static string DataDir;
 
-        // Verrou mono-ecrivain (dossier reseau) : si un autre poste ecrit,
-        // cette instance passe en lecture seule, jamais de perte de donnees.
+        // Vrai lorsque data.tvdb ET data.tvdb.bak sont illisibles alors que
+        // des archives de sauvegarde existent : l'application ne doit PAS
+        // demarrer sur une base vide (l'assistant creerait un admin factice) ;
+        // l'écran de recuperation propose restauration ou changement de dossier.
+        public static bool UnreadableContainer;
+
+        // Verrou mono-ecrivain (dossier réseau) : si un autre poste ecrit,
+        // cette instance passe en lecture seule, jamais de perte de données.
         public static bool WritesBlocked;
         public static string WritesBlockedReason = "";
         public static bool ReadOnlyMode { get { return WritesBlocked || LicenseState.ReadOnly; } }
@@ -115,7 +121,7 @@ namespace ToothVibe
         public static string NowISO() { return DateTime.UtcNow.ToString("o"); }
         public static string Today() { return DateTime.Now.ToString("yyyy-MM-dd"); }
 
-        // ---------------- RBAC : enforcement au niveau donnees ----------------
+        // ---------------- RBAC : enforcement au niveau données ----------------
 
         // Matrice des habilitations par role.
         public static bool RoleCan(string role, string perm)
@@ -170,10 +176,10 @@ namespace ToothVibe
         {
             if (LicenseState.ReadOnly)
                 throw new Exception("Licence expiree : ToothVibe est en mode lecture seule. " +
-                    "Vos donnees restent accessibles et exportables ; renouvelez votre licence pour ecrire " +
-                    "(Parametres > Licence).");
+                    "Vos données restent accessibles et exportables ; renouvelez votre licence pour ecrire " +
+                    "(Paramètrès > Licence).");
             if (WritesBlocked)
-                throw new Exception("Dossier de donnees verrouille par un autre poste (" + WritesBlockedReason + "). " +
+                throw new Exception("Dossier de données verrouille par un autre poste (" + WritesBlockedReason + "). " +
                     "ToothVibe est en lecture seule sur ce poste. Reprenez la main quand l'autre poste ferme ToothVibe.");
         }
 
@@ -183,6 +189,7 @@ namespace ToothVibe
         public static void Load()
         {
             if (!Vault.Unlocked) throw new InvalidOperationException("Le coffre de cle n'est pas ouvert.");
+            UnreadableContainer = false;
             Directory.CreateDirectory(DataDir);
             Directory.CreateDirectory(FilesDir);
 
@@ -193,17 +200,32 @@ namespace ToothVibe
                 {
                     if (LoadContainer(ContainerPath + ".bak"))
                     {
-                        Audit("data.recovered", "cabinet", "", "Fichier de donnees endommage : derniere sauvegarde saine restauree automatiquement.");
+                        Audit("data.recovered", "cabinet", "", "Fichier de données endommage : dernière sauvegarde saine restauree automatiquement.");
                         Save();
                         return;
                     }
                 }
-                // aucun conteneur lisible : on preserve tout, on repart sur donnees vides
+                // aucun conteneur lisible : on preserve tout (copie .corrupt)
                 string broken = ContainerPath + ".corrupt-" + DateTime.Now.ToString("yyyyMMddHHmmss");
                 try { File.Copy(ContainerPath, broken, true); } catch { }
-                Alert("Le fichier de donnees chiffre n'a pas pu etre lu (fichier endommage ou cle invalide).\n" +
-                    "Une copie de secours a ete conservee :\n" + broken +
-                    "\n\nL'application demarre avec un dossier vide. Utilisez Parametres > Sauvegardes pour restaurer la derniere sauvegarde.");
+                // des archives de sauvegarde existent : ne pas ecraser, ne pas
+                // demarrer sur une base vide -- écran de recuperation obligatoire
+                // (l'assistant ne doit jamais créer un admin sur un dossier abime).
+                List<BackupInfo> archives = null;
+                try { archives = BackupEngine.ListBackups(BackupDir); } catch { }
+                if (archives != null && archives.Count > 0)
+                {
+                    UnreadableContainer = true;
+                    Alert("Le fichier de données chiffre n'a pas pu etre lu (fichier endommage ou cle invalide).\n" +
+                        "Une copie de secours a ete conservée :\n" + broken +
+                        "\n\nDes archives de sauvegarde chiffrées existent : ToothVibe va vous proposer de restaurer la dernière sauvegarde.\n" +
+                        "Aucune donnee existante n'a ete ecrasee.");
+                    Data = new AppData();
+                    return;
+                }
+                Alert("Le fichier de données chiffre n'a pas pu etre lu (fichier endommage ou cle invalide).\n" +
+                    "Une copie de secours a ete conservée :\n" + broken +
+                    "\n\nL'application démarre avec un dossier vide. Utilisez Paramètrès > Sauvegardes pour restaurer la dernière sauvegarde.");
                 Data = new AppData();
                 return;
             }
@@ -236,8 +258,8 @@ namespace ToothVibe
             catch { return false; }
         }
 
-        // Migration v1 -> v2 : sauvegarde, verification, puis effacement
-        // securise de la copie claire (ecrasement a zero + suppression).
+        // Migration v1 -> v2 : sauvegarde, vérification, puis effacement
+        // sécurisé de la copie claire (ecrasement a zero + suppression).
         public static void MigrateFromPlaintext(string legacyPath)
         {
             try
@@ -251,25 +273,25 @@ namespace ToothVibe
                 EncryptLegacyFiles();
                 Save();
 
-                // verification : relire le conteneur depuis le disque
+                // vérification : relire le conteneur depuis le disque
                 if (!LoadContainer(ContainerPath))
-                    throw new Exception("La verification apres migration a echoue.");
+                    throw new Exception("La vérification après migration a échoué.");
 
-                // effacement securise du JSON clair
+                // effacement sécurisé du JSON clair
                 SecureDelete(legacyPath);
                 Audit("data.migrated", "cabinet", "",
-                    "Migration des donnees vers le stockage chiffre (AES-256) terminee et verifiee. L'ancien fichier en clair a ete ecrase.");
+                    "Migration des données vers le stockage chiffre (AES-256) terminée et vérifiée. L'ancien fichier en clair a ete ecrase.");
                 Save();
             }
             catch (Exception ex)
             {
-                Alert("La migration des donnees existantes a echoue :\n" + ex.Message +
+                Alert("La migration des données existantes a échoué :\n" + ex.Message +
                     "\n\nL'ancien fichier n'a pas ete touche. Contactez le support avant de reessayer.");
                 Data = new AppData();
             }
         }
 
-        // Ecrase un fichier avec des zeros puis le supprime (effacement securise best-effort).
+        // Ecrase un fichier avec des zeros puis le supprimé (effacement sécurisé best-effort).
         public static void SecureDelete(string path)
         {
             try
@@ -307,7 +329,7 @@ namespace ToothVibe
                     byte[] head = new byte[3];
                     using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read))
                     {
-                        if (fs.Read(head, 0, 3) == 3 && head[0] == 'T' && head[1] == 'V' && head[2] == '1') continue; // deja chiffre
+                        if (fs.Read(head, 0, 3) == 3 && head[0] == 'T' && head[1] == 'V' && head[2] == '1') continue; // déjà chiffre
                     }
                     byte[] plain = File.ReadAllBytes(path);
                     byte[] boxed = AesBox.Encrypt(Vault.MasterKey, plain);
@@ -322,12 +344,15 @@ namespace ToothVibe
 
         public static void Save()
         {
+            // conteneur illisible avec archives disponibles : rien ne doit
+            // pouvoir ecraser le dossier abime avant la restauration.
+            if (UnreadableContainer) return;
             if (WritesBlocked)
             {
                 if (!_warnedBlocked)
                 {
                     _warnedBlocked = true;
-                    Alert("Le dossier de donnees est verrouille par un autre poste.\n" +
+                    Alert("Le dossier de données est verrouille par un autre poste.\n" +
                         "Vos dernieres modifications restent en memoire mais ne seront pas enregistrees.\n" +
                         "Ce message ne s'affichera qu'une fois par session.");
                 }
@@ -345,19 +370,19 @@ namespace ToothVibe
             catch (UnauthorizedAccessException ex) { OnWriteFailure(ex); }
         }
 
-        // Le dossier de donnees (local ou NAS) n'est plus accessible en
+        // Le dossier de données (local ou NAS) n'est plus accessible en
         // ecriture en cours de session : bascule en lecture seule, comme
-        // au demarrage, avec un message clair. Jamais de perte silencieuse.
+        // au démarrage, avec un message clair. Jamais de perte silencieuse.
         private static void OnWriteFailure(Exception ex)
         {
             if (!WritesBlocked)
             {
                 WritesBlocked = true;
-                WritesBlockedReason = "ecriture impossible sur le dossier de donnees";
-                Alert("Le dossier de donnees n'est plus accessible en ecriture (disque ou NAS debranche ?).\n\n" +
+                WritesBlockedReason = "ecriture impossible sur le dossier de données";
+                Alert("Le dossier de données n'est plus accessible en ecriture (disque ou NAS debranche ?).\n\n" +
                       "ToothVibe passe en LECTURE SEULE pour le reste de la session : vos dernieres\n" +
                       "modifications restent en memoire mais ne peuvent pas etre enregistrees.\n" +
-                      "Rebranchez le support puis utilisez Parametres > Donnees pour reprendre la main.\n" +
+                      "Rebranchez le support puis utilisez Paramètrès > Données pour reprendre la main.\n" +
                       "(" + ex.Message + ")");
             }
         }
@@ -399,7 +424,7 @@ namespace ToothVibe
             AtomicWrite(path, Encoding.UTF8.GetBytes(text));
         }
 
-        // Deplacement du dossier de donnees (disque local ou NAS \\NAS\ToothVibe).
+        // Deplacement du dossier de données (disque local ou NAS \\NAS\ToothVibe).
         // Copie le coffre, le conteneur, les fichiers chiffres et la licence,
         // puis reecrit boot.cfg. L'application doit etre relancee ensuite.
         public static void MoveDataFolder(string newFolder)
@@ -423,16 +448,16 @@ namespace ToothVibe
                 foreach (string f in Directory.GetFiles(FilesDir))
                     File.Copy(f, Path.Combine(targetFiles, Path.GetFileName(f)), true);
             }
-            // verification : le conteneur copie doit s'ouvrir
+            // vérification : le conteneur copie doit s'ouvrir
             byte[] boxed = File.ReadAllBytes(Path.Combine(newFolder, ContainerName));
             byte[] plain;
             if (!AesBox.TryDecrypt(Vault.MasterKey, boxed, out plain))
-                throw new Exception("La verification de la copie a echoue : le dossier cible est-il fiable ?");
+                throw new Exception("La vérification de la copie a échoué : le dossier cible est-il fiable ?");
             Boot.DataFolder = newFolder;
             Boot.Save();
         }
 
-        // Cle API du conseiller IA : chiffree avec la cle maitresse dans le
+        // Cle API du conseiller IA : chiffrée avec la cle maitresse dans le
         // conteneur. Les anciennes valeurs en clair sont migrees a la volee.
         public static string GetAiKey()
         {
@@ -449,8 +474,8 @@ namespace ToothVibe
             Data.Settings.AiKey = string.IsNullOrEmpty(key) ? "" : Vault.EncryptString(key);
         }
 
-        // Toute sauvegarde de parametres passe par ici : role admin requis,
-        // verifie au niveau des donnees (pas seulement dans l'interface).
+        // Toute sauvegarde de paramètrès passe par ici : role admin requis,
+        // vérifié au niveau des données (pas seulement dans l'interface).
         public static void SaveSettings()
         {
             EnsureCan("settings.write");
@@ -461,7 +486,7 @@ namespace ToothVibe
         public static void SaveUserPassword(User u, string password)
         {
             EnsureCan("user.manage");
-            if (u == null) throw new Exception("Aucun utilisateur selectionne.");
+            if (u == null) throw new Exception("Aucun utilisateur sélectionné.");
             string issue = PasswordIssue(password);
             if (issue != null) throw new Exception("Mot de passe trop faible : " + issue);
             u.PasswordHash = HashPassword(password);
@@ -469,19 +494,19 @@ namespace ToothVibe
             Save();
         }
 
-        // Desactivation d'un compte (admin uniquement).
+        // Désactivation d'un compte (admin uniquement).
         public static void DeactivateUser(User u)
         {
             EnsureCan("user.manage");
-            if (u == null) throw new Exception("Aucun utilisateur selectionne.");
-            if (u.Id == CurrentUser.Id) throw new Exception("Impossible de desactiver votre propre compte.");
+            if (u == null) throw new Exception("Aucun utilisateur sélectionné.");
+            if (u.Id == CurrentUser.Id) throw new Exception("Impossible de désactiver votre propre compte.");
             u.Active = false;
-            Audit("user.deactivate", "user", u.Id, "Compte desactive : " + u.DisplayName);
+            Audit("user.deactivate", "user", u.Id, "Compte désactivé : " + u.DisplayName);
             Save();
         }
 
         // Remise a zero integrale (admin, double confirmation dans l'UI) :
-        // supprime physiquement fichiers et conteneur puis repart a vide.
+        // supprimé physiquement fichiers et conteneur puis repart a vide.
         public static void WipeAllData()
         {
             EnsureCan("data.wipe");
@@ -491,7 +516,7 @@ namespace ToothVibe
                 if (File.Exists(p)) SecureDelete(p);
             }
             Data = new AppData();
-            CurrentUser = null;   // remise a zero : reconfiguration au prochain demarrage
+            CurrentUser = null;   // remise a zero : reconfiguration au prochain démarrage
             Save();
         }
 
@@ -509,7 +534,7 @@ namespace ToothVibe
             {
                 return AesBox.Decrypt(Vault.MasterKey, boxed);
             }
-            return boxed; // fichier clair isole (converti au prochain acces en ecriture)
+            return boxed; // fichier clair isole (converti au prochain accès en ecriture)
         }
 
         // Image dechiffree pour affichage (l'appelant dispose l'Image).
@@ -562,7 +587,7 @@ namespace ToothVibe
         }
 
         // Efface TOUT le contenu du repertoire temporaire prive : appele au
-        // demarrage (restes d'un plantage precedent) et lors d'un crash.
+        // démarrage (restes d'un plantage précédent) et lors d'un crash.
         public static void SweepTempDir()
         {
             try
@@ -583,7 +608,7 @@ namespace ToothVibe
         public static void Alert(string message)
         {
             if (UiAlerts != null) { UiAlerts.Add(message); return; }
-            System.Windows.Forms.MessageBox.Show(message, "ToothVibe - donnees",
+            System.Windows.Forms.MessageBox.Show(message, "ToothVibe - données",
                 System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
         }
 
@@ -600,7 +625,7 @@ namespace ToothVibe
             return Pbkdf2.CheckPassword(password, stored, out upgraded);
         }
 
-        // Verifie et, si le format est ancien, retourne le hash mis a jour.
+        // Vérifié et, si le format est ancien, retourne le hash mis a jour.
         public static bool CheckPasswordUpgrade(string password, string stored, out string upgraded)
         {
             return Pbkdf2.CheckPassword(password, stored, out upgraded);
@@ -608,7 +633,7 @@ namespace ToothVibe
 
         public static string PasswordIssue(string pw)
         {
-            if (string.IsNullOrEmpty(pw) || pw.Length < 10) return "10 caracteres minimum.";
+            if (string.IsNullOrEmpty(pw) || pw.Length < 10) return "10 caractères minimum.";
             bool hasLetter = false, hasDigit = false;
             foreach (char c in pw)
             {
@@ -632,7 +657,7 @@ namespace ToothVibe
         public static User CreateUser(string email, string displayName, string role, string password)
         {
             EnsureCan("user.manage");
-            if (FindUser(email) != null) throw new Exception("Cet e-mail est deja utilise.");
+            if (FindUser(email) != null) throw new Exception("Cet e-mail est déjà utilise.");
             User u = new User();
             u.Id = NewId();
             u.Email = (email ?? "").Trim().ToLowerInvariant();
@@ -642,22 +667,22 @@ namespace ToothVibe
             u.Active = true;
             Data.Users.Add(u);
             Save();
-            Audit("user.create", "user", u.Id, "Creation du compte " + u.DisplayName + " (" + u.Role + ")");
+            Audit("user.create", "user", u.Id, "Création du compte " + u.DisplayName + " (" + u.Role + ")");
             return u;
         }
 
         public static bool IsAdmin() { return CurrentUser != null && CurrentUser.Role == "admin"; }
         public static bool CanErase() { return Can("patient.erase"); }
 
-        // Creation du PREMIER compte administrateur, uniquement pendant la
-        // premiere installation : refuse des qu'un utilisateur existe
+        // Création du PREMIER compte administrateur, uniquement pendant la
+        // première installation : refuse des qu'un utilisateur existe
         // (actif ou non). Ouvre la session et journalise l'evenement.
         // Partout ailleurs, CreateUser exige le role administrateur.
         public static User CreateInitialAdmin(string email, string displayName, string password)
         {
             if (Data.Users == null) Data.Users = new List<User>();
             if (Data.Users.Count > 0)
-                throw new Exception("La creation du premier administrateur n'est possible qu'aucun compte n'existe.");
+                throw new Exception("La création du premier administrateur n'est possible que si aucun compte n'existe.");
             string issue = PasswordIssue(password);
             if (issue != null) throw new Exception("Mot de passe trop faible : " + issue);
             if (string.IsNullOrEmpty((displayName ?? "").Trim())) throw new Exception("Le nom affiche est obligatoire.");
@@ -673,7 +698,7 @@ namespace ToothVibe
             Save();
             CurrentUser = u;   // ouvre la session
             Audit("user.create", "user", u.Id,
-                "Creation du compte administrateur initial " + u.DisplayName + " (premiere installation)");
+                "Création du compte administrateur initial " + u.DisplayName + " (première installation)");
             Save();
             return u;
         }
@@ -736,7 +761,7 @@ namespace ToothVibe
             }
         }
 
-        // Verifie l'integralite de la chaine d'audit. Renvoie true si intacte.
+        // Vérifié l'integralite de la chaine d'audit. Renvoie true si intacte.
         public static bool VerifyAuditChain(out int brokenAt)
         {
             brokenAt = -1;
@@ -781,7 +806,7 @@ namespace ToothVibe
                 p.CreatedBy = CurrentUser != null ? CurrentUser.DisplayName : "";
                 if (string.IsNullOrEmpty(p.NumeroDossier)) p.NumeroDossier = NextPatientNumber();
                 Data.Patients.Add(p);
-                Audit("patient.create", "patient", p.Id, "Creation du dossier " + p.NumeroDossier, p.Id);
+                Audit("patient.create", "patient", p.Id, "Création du dossier " + p.NumeroDossier, p.Id);
             }
             else
             {
@@ -800,20 +825,20 @@ namespace ToothVibe
             if (t.Length == 0) return all;
             return all.Where(p =>
             {
-                string hay = Pseudonymizer.StripAccents((p.Nom + " " + p.Prenom + " " + p.NumeroDossier + " " + p.Telephone + " " + p.DateNaissance).ToLowerInvariant());
+                string hay = Pseudonymizer.StripAccents((p.Nom + " " + p.Prenom + " " + p.NumeroDossier + " " + p.Téléphone + " " + p.DateNaissance).ToLowerInvariant());
                 string tDigits = new string(t.Where(char.IsDigit).ToArray());
-                string telDigits = new string(p.Telephone.Where(char.IsDigit).ToArray());
+                string telDigits = new string(p.Téléphone.Where(char.IsDigit).ToArray());
                 bool telMatch = tDigits.Length >= 2 && telDigits.Contains(tDigits);
                 return hay.Contains(t) || telMatch;
             }).ToList();
         }
 
-        // Effacement RGPD integral : identites, odontogramme, actes, devis,
-        // fichiers (physiquement, securise), historique IA. L'historique
+        // Effacement RGPD intégral : identites, odontogramme, actes, devis,
+        // fichiers (physiquement, sécurisé), historique IA. L'historique
         // d'audit du dossier est anonymise (action/date/auteur conserves,
         // resumes nominatifs supprimes), la chaine est reconstruite, et le
         // dernier instantane sain (.bak) est regenere sans le dossier :
-        // plus aucune trace du patient dans les donnees vivantes.
+        // plus aucune trace du patient dans les données vivantes.
         public static int ErasePatient(Patient p)
         {
             EnsureCan("patient.erase");
@@ -842,20 +867,20 @@ namespace ToothVibe
             foreach (Quote q in Data.Quotes.Where(q => q.PatientId == patientId).ToList()) Data.Quotes.Remove(q);
             foreach (AiRequestLog r in Data.AiRequests.Where(r => r.PatientId == patientId).ToList()) Data.AiRequests.Remove(r);
 
-            // identite : le dossier devient une coquille anonyme (traconabilite du numero efface)
+            // identité : le dossier devient une coquille anonyme (traconabilite du numéro efface)
             p.Deleted = true;
             p.Nom = "DOSSIER EFFACE (RGPD)";            p.Prenom = "";
             p.NumeroDossier = "EFFACE-" + patientId.Substring(0, 8);
             p.DateNaissance = "";
             p.Sexe = "non_renseigne";
             p.NumeroSecu = "";
-            p.Telephone = ""; p.Email = ""; p.Adresse = ""; p.Notes = ""; p.Allergies = ""; p.Alertes = "";
+            p.Téléphone = ""; p.Email = ""; p.Adresse = ""; p.Notes = ""; p.Allergies = ""; p.Alertes = "";
             p.MedecinTraitant = "";
             p.UpdatedAt = NowISO();
 
             // (RGPD) anonymisation de TOUT l'historique d'audit du dossier :
-            // l'action, la date et l'auteur sont conserves ; tout resume
-            // nominatif, numero de dossier et NIR disparaissent.
+            // l'action, la date et l'auteur sont conserves ; tout résumé
+            // nominatif, numéro de dossier et NIR disparaissent.
             foreach (AuditEntry e in Data.Audit)
             {
                 bool linked = e.PatientId == patientId || e.EntityId == patientId;
@@ -872,8 +897,8 @@ namespace ToothVibe
             }
 
             Audit("patient.erase", "patient", patientId,
-                "Effacement RGPD integral d'un dossier : identite, odontogramme, actes, devis, " +
-                filesDeleted + " fichier(s) supprime(s) de facon securisee. Historique d'audit anonymise.", patientId);
+                "Effacement RGPD intégral d'un dossier : identité, odontogramme, actes, devis, " +
+                filesDeleted + " fichier(s) supprimé(s) de facon sécurisée. Historique d'audit anonymise.", patientId);
 
             // la chaine d'empreintes est reconstruite (l'anonymisation
             // reecrit des entrees existantes ; l'evenement d'effacement
@@ -886,7 +911,7 @@ namespace ToothVibe
         }
 
         // Regénere l'instantane de secours (data.tvdb.bak) a partir de
-        // l'etat actuel : apres un effacement RGPD, l'instantane ne doit
+        // l'etat actuel : après un effacement RGPD, l'instantane ne doit
         // plus contenir le dossier efface.
         public static void RefreshSnapshot()
         {
@@ -999,8 +1024,8 @@ namespace ToothVibe
         public static void SaveSurface(SurfaceRec s, string patientId, int fdi)
         {
             EnsureCan("acte.write");
-            string detail = s.Caries ? " : carie (saisie praticien)" : (string.IsNullOrEmpty(s.Restauration) ? " : saine" : " : restauration " + s.Restauration);
-            Audit("surface.update", "surface", s.Id, "Dent " + fdi + " face " + s.Surface + detail, patientId);
+            string détail = s.Caries ? " : carie (saisie praticien)" : (string.IsNullOrEmpty(s.Restauration) ? " : saine" : " : restauration " + s.Restauration);
+            Audit("surface.update", "surface", s.Id, "Dent " + fdi + " face " + s.Surface + détail, patientId);
             Save();
         }
 
@@ -1013,7 +1038,7 @@ namespace ToothVibe
         {
             EnsureCan("acte.write");
             bool isNew = string.IsNullOrEmpty(a.Id);
-            if (string.IsNullOrEmpty(a.Libelle)) throw new Exception("Le libelle de l'acte est obligatoire.");
+            if (string.IsNullOrEmpty(a.Libelle)) throw new Exception("Le libellé de l'acte est obligatoire.");
             if (isNew) { a.Id = NewId(); a.CreatedAt = NowISO(); Data.Actes.Add(a); }
             a.Praticien = CurrentUser != null ? CurrentUser.DisplayName : "";
             Audit(isNew ? "acte.create" : "acte.update", "acte", a.Id, "Acte : " + a.Libelle + (a.ToothFdi > 0 ? " (dent " + a.ToothFdi + ")" : ""), a.PatientId);
@@ -1112,7 +1137,7 @@ namespace ToothVibe
                 if (string.IsNullOrEmpty(s.Id)) s.Id = NewId();
                 s.Actif = true;
                 Data.Suppliers.Add(s);
-                Audit("supplier.create", "supplier", s.Id, "Fournisseur cree : " + s.Nom);
+                Audit("supplier.create", "supplier", s.Id, "Fournisseur créé : " + s.Nom);
             }
             else
             {
@@ -1121,7 +1146,7 @@ namespace ToothVibe
             Save();
         }
 
-        // Acces fournisseur (identifiants web chiffres dans le conteneur) :
+        // Accès fournisseur (identifiants web chiffres dans le conteneur) :
         // demande le mot de passe de la session avant affichage.
         public static SupplierVaultData GetSupplierVault(Supplier s)
         {
@@ -1164,7 +1189,7 @@ namespace ToothVibe
                 Quote existing = GetQuote(q.Id);
                 if (existing == null) throw new Exception("Devis introuvable.");
                 if (existing.Status == "accepte" || existing.Status == "refuse")
-                    throw new Exception("Un devis accepte ou refuse n'est plus editable. Dupliquez-le pour creer un nouveau devis.");
+                    throw new Exception("Un devis accepte ou refuse n'est plus editable. Dupliquez-le pour créer un nouveau devis.");
             }
             bool withTva = Data.Settings.TvaMode == "tva";
             double tht, ttva, tttc;
@@ -1228,7 +1253,7 @@ namespace ToothVibe
             return SaveQuote(copy, lines);
         }
 
-        // ---------------- export RGPD (JSON + resume PDF + fichiers dans un zip) ----------------
+        // ---------------- export RGPD (JSON + résumé PDF + fichiers dans un zip) ----------------
 
         public static string ExportPatientZip(Patient p, string zipPath)
         {
@@ -1263,7 +1288,7 @@ namespace ToothVibe
                 zip.Add("resume.pdf", PatientPdf.Summarize(p));
             }
             finally { zip.Close(); }
-            Audit("patient.export", "patient", p.Id, "Export RGPD du dossier " + p.NumeroDossier + " (archive zip avec donnees dechiffrees)", p.Id);
+            Audit("patient.export", "patient", p.Id, "Export RGPD du dossier " + p.NumeroDossier + " (archive zip avec données dechiffrees)", p.Id);
             Save();
             return zipPath;
         }
@@ -1311,7 +1336,7 @@ namespace ToothVibe
         }
     }
 
-    // Identifiants d'acces d'un fournisseur (stockes chiffres dans le conteneur).
+    // Identifiants d'accès d'un fournisseur (stockes chiffres dans le conteneur).
     public class SupplierVaultData
     {
         public string Login = "";

@@ -1,5 +1,5 @@
-// Exploitation : verrou mono-ecrivain pour dossier reseau (NAS),
-// journal de plantage sans donnees patient, envoi au support.
+﻿// Exploitation : verrou mono-ecrivain pour dossier réseau (NAS),
+// journal de plantage sans données patient, envoi au support.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -8,9 +8,9 @@ using System.Windows.Forms;
 
 namespace ToothVibe
 {
-    // Verrou mono-ecrivain : un seul poste ecrit dans le dossier de donnees
+    // Verrou mono-ecrivain : un seul poste ecrit dans le dossier de données
     // (local ou NAS). Les autres postes ouvrent en lecture seule, jamais de
-    // perte de donnees. Un verrou de plus de 2 minutes sans battement de
+    // perte de données. Un verrou de plus de 2 minutes sans battement de
     // coeur est considere comme orphelin (poste plante) et repris.
     public static class NasLock
     {
@@ -49,7 +49,7 @@ namespace ToothVibe
             }
             catch (Exception ex)
             {
-                reason = "dossier de donnees inaccessible (" + ex.Message + ")";
+                reason = "dossier de données inaccessible (" + ex.Message + ")";
                 return false;
             }
         }
@@ -139,8 +139,8 @@ namespace ToothVibe
         private static string Escape(string s) { return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\""); }
     }
 
-    // Politique anti-force-brute partagee (connexion et deverrouillage) :
-    // delai exponentiel a partir du 5e echec, plafonne a 5 minutes.
+    // Politique anti-force-brute partagee (connexion et déverrouillage) :
+    // delai exponentiel a partir du 5e échec, plafonne a 5 minutes.
     public static class Auth
     {
         public static int ThrottleSeconds(int fails)
@@ -171,7 +171,7 @@ namespace ToothVibe
             if (t.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return true;
             if (t.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) return true;
             // tout autre schema (file://, ftp://, smb://...) est refuse :
-            // apres les trois autorises, un separateur de scheme est interdit
+            // après les trois autorises, un separateur de scheme est interdit
             if (t.IndexOf("://", StringComparison.Ordinal) >= 0) return false;
             if (t.IndexOf(':', t.IndexOf(':') + 1) >= 0) return false;   // double deux-points (hors lecteur C:)
             string ext = Path.GetExtension(t);
@@ -249,7 +249,7 @@ namespace ToothVibe
             {
                 DialogResult r = MessageBox.Show(
                     "Une erreur inattendue est survenue.\n" +
-                    "Un journal technique (sans aucune donnee patient) a ete enregistre.\n\n" +
+                    "Un journal technique (sans aucune donnee patient) a ete enregistré.\n\n" +
                     "Souhaitez-vous l'envoyer au support ?",
                     "ToothVibe", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (r == DialogResult.Yes) SendToSupport(null);

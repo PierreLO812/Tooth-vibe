@@ -1,6 +1,6 @@
-// Licence hors-ligne : fichier signe RSA (SHA-256), essai de 14 jours,
-// delai de courtoisie de 15 jours apres expiration, puis mode lecture
-// seule -- jamais de verrouillage des donnees, l'export reste possible.
+﻿// Licence hors-ligne : fichier signe RSA (SHA-256), essai de 14 jours,
+// delai de courtoisie de 15 jours après expiration, puis mode lecture
+// seule -- jamais de verrouillage des données, l'export reste possible.
 using System;
 using System.IO;
 using System.Net;
@@ -39,13 +39,13 @@ namespace ToothVibe
             switch (Mode)
             {
                 case "licensed": return "Licence valide (" + Current.Cabinet + ", plan " + Current.Plan + ", expire le " + Current.Expiry + ")";
-                case "trial": return "Periode d'essai - " + DaysLeft + " jour(s) restant(s)";
+                case "trial": return "Période d'essai - " + DaysLeft + " jour(s) restant(s)";
                 case "grace": return "Licence expiree - delai de courtoisie " + DaysLeft + " jour(s) restant(s)";
-                default: return "Licence expiree - mode lecture seule (donnees et export accessibles)";
+                default: return "Licence expiree - mode lecture seule (données et export accessibles)";
             }
         }
 
-        // A appeler apres le chargement du coffre/des donnees.
+        // A appeler après le chargement du coffre/des données.
         // publicKeyXml : uniquement pour les tests automatises (cle de test).
         public static void Evaluate(string publicKeyXml = null)
         {
@@ -90,8 +90,8 @@ namespace ToothVibe
             DateTime? start = TrialStartDate();
             if (start == null)
             {
-                // premiere utilisation : demarre l'essai et le grave
-                // (conteneur chiffre + copie locale protegee DPAPI)
+                // première utilisation : démarre l'essai et le grave
+                // (conteneur chiffre + copie locale protégée DPAPI)
                 DateTime s = DateTime.Now.Date;
                 Store.Data.Settings.TrialStartedAt = s.ToString("yyyy-MM-dd");
                 try { Store.Save(); } catch { }
@@ -162,7 +162,7 @@ namespace ToothVibe
         }
     }
 
-    // Verification RSA-SHA256 des licences. La cle publique est integree au
+    // Vérification RSA-SHA256 des licences. La cle publique est integree au
     // logiciel ; la cle privee de signature n'existe que chez l'editeur
     // (outil tools/Keygen, jamais livre dans l'application).
     public static class LicenseCrypto
@@ -210,7 +210,7 @@ namespace ToothVibe
         }
     }
 
-    // Verification de mise a jour facultative (manifeste JSON en HTTPS).
+    // Vérification de mise a jour facultative (manifeste JSON en HTTPS).
     public static class UpdateCheck
     {
         public class Manifest

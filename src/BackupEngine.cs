@@ -1,6 +1,6 @@
-// Sauvegardes chiffrees : quotidienne + a la fermeture, rotation 7 jours /
-// 4 semaines / 12 mois, restauration verifiee en un clic. Les archives sont
-// chiffrees avec la cle maitresse du coffre.
+﻿// Sauvegardes chiffrées : quotidienne + a la fermeture, rotation 7 jours /
+// 4 semaines / 12 mois, restauration vérifiée en un clic. Les archives sont
+// chiffrées avec la cle maitresse du coffre.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -28,7 +28,7 @@ namespace ToothVibe
             return f;
         }
 
-        // Cree une sauvegarde chiffree et retourne son chemin.
+        // Créé une sauvegarde chiffrée et retourne son chemin.
         public static string CreateBackup(string folder, string kind)
         {
             if (Store.ReadOnlyMode) throw new Exception("Mode lecture seule : sauvegarde impossible.");
@@ -105,7 +105,7 @@ namespace ToothVibe
             return list;
         }
 
-        // Sauvegarde de securite pre-restauration, puis restauration verifiee.
+        // Sauvegarde de sécurité pre-restauration, puis restauration vérifiée.
         public static void Restore(string backupPath)
         {
             byte[] boxed = File.ReadAllBytes(backupPath);
@@ -114,14 +114,14 @@ namespace ToothVibe
                 throw new Exception("Cette sauvegarde ne peut pas etre ouverte (cle inconnue ou archive alteree).");
             Dictionary<string, byte[]> entries = ReadArchive(plain);
 
-            // verification d'integrite avant tout remplacement
+            // vérification d'integrite avant tout remplacement
             if (!entries.ContainsKey("data")) throw new Exception("Archive de sauvegarde incomplete.");
             byte[] containerBytes = entries["data"];
             byte[] check;
             if (!AesBox.TryDecrypt(Vault.MasterKey, containerBytes, out check))
-                throw new Exception("La verification d'integrite de la sauvegarde a echoue.");
+                throw new Exception("La vérification d'integrite de la sauvegarde a échoué.");
 
-            // securite : snapshot de l'etat actuel
+            // sécurité : snapshot de l'etat actuel
             try { CreateBackup(TargetFolder(), "manual"); } catch { }
 
             // remplacement atomique du conteneur
@@ -155,7 +155,7 @@ namespace ToothVibe
             return entries;
         }
 
-        // Une sauvegarde hebdomadaire doit-elle etre creee le jour donne ?
+        // Une sauvegarde hebdomadaire doit-elle etre créée le jour donne ?
         // (lundi) ; mensuelle : le 1er du mois ; quotidienne : chaque jour.
         public static bool ShouldRun(string kind, DateTime now, string last)
         {
@@ -166,7 +166,7 @@ namespace ToothVibe
             return true;   // daily
         }
 
-        // Sauvegardes planifiees, appelees au demarrage : quotidienne,
+        // Sauvegardes planifiees, appelees au démarrage : quotidienne,
         // hebdomadaire le lundi, mensuelle le 1er du mois.
         public static void MaybeScheduled(DateTime now)
         {
@@ -200,7 +200,7 @@ namespace ToothVibe
             catch { }
         }
 
-        // Archives chiffrees creees AVANT un effacement RGPD : elles
+        // Archives chiffrées creees AVANT un effacement RGPD : elles
         // contiennent encore le dossier efface. L'oubli n'est total qu'une
         // fois ces archives supprimees (ou remplacees par une sauvegarde
         // post-effacement, les anciennes restant a supprimer).
@@ -214,20 +214,20 @@ namespace ToothVibe
             return res;
         }
 
-        // Suppression securisee d'une archive (ecrasement + suppression).
+        // Suppression sécurisée d'une archive (ecrasement + suppression).
         public static void SecureDeleteBackup(string path)
         {
             Store.SecureDelete(path);
         }
 
-        // Sauvegarde creee apres un effacement RGPD : archive propre,
+        // Sauvegarde créée après un effacement RGPD : archive propre,
         // hors rotation automatique (elle ne doit pas disparaitre).
         public static string CreatePostEraseBackup(string folder)
         {
             return CreateBackup(folder, "postgdpr");
         }
 
-        // Sauvegarde quotidienne (une seule par jour, appelee au demarrage).
+        // Sauvegarde quotidienne (une seule par jour, appelee au démarrage).
         public static void MaybeDaily()
         {
             MaybeScheduled(DateTime.Now);

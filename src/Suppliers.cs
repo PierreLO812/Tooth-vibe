@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -26,9 +26,9 @@ namespace ToothVibe
 
             FlatButton open = FlatButton.PrimaryBtn("Ouvrir le site web");
             open.Location = new Point(0, 0); open.Visible = false;
-            FlatButton vault = FlatButton.SecondaryBtn("Acces (chiffre)");
+            FlatButton vault = FlatButton.SecondaryBtn("Accès (chiffre)");
             FlatButton edit = FlatButton.SecondaryBtn("Modifier");
-            FlatButton del = FlatButton.DangerBtn("Desactiver");
+            FlatButton del = FlatButton.DangerBtn("Désactiver");
             FlatButton add = FlatButton.PrimaryBtn("Nouveau fournisseur");
 
             head.Resize += delegate
@@ -57,13 +57,13 @@ namespace ToothVibe
             {
                 Supplier s = Selected();
                 if (s == null) return;
-                if (Ui.Confirm(FindForm(), "Desactiver ce fournisseur ?", s.Nom + " sera retire de l'annuaire (l'historique reste conserve).", true))
+                if (Ui.Confirm(FindForm(), "Désactiver ce fournisseur ?", s.Nom + " sera retire de l'annuaire (l'historique reste conserve).", true))
                 {
                     try
                     {
                         Store.EnsureCan("supplier.write");
                         s.Actif = false;
-                        Store.Audit("supplier.deactivate", "supplier", s.Id, "Fournisseur desactive : " + s.Nom);
+                        Store.Audit("supplier.deactivate", "supplier", s.Id, "Fournisseur désactivé : " + s.Nom);
                         Store.Save();
                     }
                     catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
@@ -90,7 +90,7 @@ namespace ToothVibe
             head.Controls.Add(del);
             head.Controls.Add(add);
 
-            Label hint = Ui.Muted("Double-cliquez sur un fournisseur pour le modifier. Le bouton \u00ab Acces \u00bb affiche les identifiants de son portail (chiffres, masques apres 30 s). Astuce : depuis le Stock, le bouton \u00ab Liste a commander \u00bb prepare une commande pre-remplie.");
+            Label hint = Ui.Muted("Double-cliquez sur un fournisseur pour le modifier. Le bouton \u00ab Accès \u00bb affiche les identifiants de son portail (chiffres, masques après 30 s). Astuce : depuis le Stock, le bouton \u00ab Liste a commander \u00bb prepare une commande pre-remplie.");
             hint.Dock = DockStyle.Top;
             hint.Padding = new Padding(0, 4, 0, 4);
             Controls.Add(hint);
@@ -131,7 +131,7 @@ namespace ToothVibe
 
         private Supplier Selected()
         {
-            if (_grid.SelectedRows.Count == 0) { Ui.Notify("Selectionnez d'abord un fournisseur dans la liste."); return null; }
+            if (_grid.SelectedRows.Count == 0) { Ui.Notify("Sélectionnez d'abord un fournisseur dans la liste."); return null; }
             return _grid.SelectedRows[0].Tag as Supplier;
         }
 
@@ -141,19 +141,19 @@ namespace ToothVibe
             _grid.Columns.Add("nom", "Nom");
             _grid.Columns.Add("contact", "Contact");
             _grid.Columns.Add("email", "E-mail");
-            _grid.Columns.Add("tel", "Telephone");
+            _grid.Columns.Add("tel", "Téléphone");
             _grid.Columns.Add("site", "Site web");
             _grid.Columns.Add("notes", "Notes");
             _grid.Rows.Clear();
             foreach (Supplier s in Store.Suppliers())
             {
-                int idx = _grid.Rows.Add(s.Nom, s.Contact, s.Email, s.Telephone, s.SiteUrl, s.Notes);
+                int idx = _grid.Rows.Add(s.Nom, s.Contact, s.Email, s.Téléphone, s.SiteUrl, s.Notes);
                 _grid.Rows[idx].Tag = s;
             }
         }
     }
 
-    public class SupplierDialog : Form
+    public class SupplierDialog : TvForm
     {
         private Supplier _s;
         private SupplierVaultData _vault;
@@ -182,9 +182,9 @@ namespace ToothVibe
 
             TextBox nom = Ui.Input(), contact = Ui.Input(), mail = Ui.Input(), tel = Ui.Input(), site = Ui.Input(), notes = new TextBox();
             notes.Multiline = true; notes.Height = 50; notes.BorderStyle = BorderStyle.FixedSingle; notes.Font = new Font("Segoe UI", 9.5f);
-            nom.Text = _s.Nom; contact.Text = _s.Contact; mail.Text = _s.Email; tel.Text = _s.Telephone; site.Text = _s.SiteUrl; notes.Text = _s.Notes;
+            nom.Text = _s.Nom; contact.Text = _s.Contact; mail.Text = _s.Email; tel.Text = _s.Téléphone; site.Text = _s.SiteUrl; notes.Text = _s.Notes;
 
-            string[] labels = new string[] { "Nom *", "Contact", "E-mail", "Telephone", "Site web (https://...)", "Notes" };
+            string[] labels = new string[] { "Nom *", "Contact", "E-mail", "Téléphone", "Site web (https://...)", "Notes" };
             Control[] inputs = new Control[] { nom, contact, mail, tel, site, notes };
             for (int i = 0; i < labels.Length; i++)
             {
@@ -200,7 +200,7 @@ namespace ToothVibe
                 t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             }
 
-            Label vTitle = Ui.Caption("Acces au portail (chiffre, facultatif)", true, 10);
+            Label vTitle = Ui.Caption("Accès au portail (chiffre, facultatif)", true, 10);
             vTitle.ForeColor = Theme.Primary;
             vTitle.Dock = DockStyle.Fill;
             vTitle.TextAlign = ContentAlignment.MiddleLeft;
@@ -213,7 +213,7 @@ namespace ToothVibe
             _vNotes = new TextBox(); _vNotes.Multiline = true; _vNotes.Height = 44;
             _vNotes.BorderStyle = BorderStyle.FixedSingle; _vNotes.Font = new Font("Segoe UI", 9.5f); _vNotes.Text = _vault.Notes;
             Control[] vInputs = new Control[] { _vLogin, _vPass, _vUrl, _vNotes };
-            string[] vLabels = new string[] { "Identifiant", "Mot de passe", "URL du portail", "Notes d'acces" };
+            string[] vLabels = new string[] { "Identifiant", "Mot de passe", "URL du portail", "Notes d'accès" };
             for (int i = 0; i < vLabels.Length; i++)
             {
                 Label l = new Label();
@@ -247,7 +247,7 @@ namespace ToothVibe
                     _s.Nom = nom.Text.Trim();
                     _s.Contact = contact.Text.Trim();
                     _s.Email = mail.Text.Trim();
-                    _s.Telephone = tel.Text.Trim();
+                    _s.Téléphone = tel.Text.Trim();
                     _s.SiteUrl = site.Text.Trim();
                     _s.Notes = notes.Text.Trim();
                     bool isNew = string.IsNullOrEmpty(_s.Id);
@@ -259,7 +259,7 @@ namespace ToothVibe
                     bool hasVault = _vault.Login.Length > 0 || _vault.Password.Length > 0 || _vault.PortalUrl.Length > 0 || _vault.Notes.Length > 0;
                     Store.SetSupplierVault(_s, hasVault ? _vault : null);
                     Store.Save();
-                    Ui.Notify("Fournisseur enregistre.");
+                    Ui.Notify("Fournisseur enregistré.");
                     Close();
                 }
                 catch (Exception ex) { Ui.Error(this, ex.Message); }
@@ -270,8 +270,8 @@ namespace ToothVibe
     }
 
     // Affichage des identifiants d'un fournisseur : exige le mot de passe
-    // de la session, se masque apres 30 s, presse-papiers vide apres 30 s.
-    public class VaultRevealDialog : Form
+    // de la session, se masque après 30 s, presse-papiers vide après 30 s.
+    public class VaultRevealDialog : TvForm
     {
         private Supplier _s;
         private TextBox _pwBox;
@@ -286,7 +286,7 @@ namespace ToothVibe
         public VaultRevealDialog(Supplier s)
         {
             _s = s;
-            Text = "Acces : " + s.Nom;
+            Text = "Accès : " + s.Nom;
             Size = new Size(480, 380);
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -295,12 +295,12 @@ namespace ToothVibe
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Theme.Bg;
 
-            // etape 1 : mot de passe de session
+            // étape 1 : mot de passe de session
             _step1 = new Panel();
             _step1.Dock = DockStyle.Fill;
             Controls.Add(_step1);
 
-            Label ask = Ui.Muted("Par securite, confirmez votre mot de passe pour afficher les identifiants de " + s.Nom + ".");
+            Label ask = Ui.Muted("Par sécurité, confirmez votre mot de passe pour afficher les identifiants de " + s.Nom + ".");
             ask.Dock = DockStyle.Top;
             ask.Height = 40;
             ask.Padding = new Padding(14, 12, 14, 0);
@@ -321,7 +321,7 @@ namespace ToothVibe
             _pwBox.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) DoReveal(null, null); };
             ActiveControl = _pwBox;
 
-            // etape 2 : identifiants
+            // étape 2 : identifiants
             _step2 = new Panel();
             _step2.Dock = DockStyle.Fill;
             _step2.Visible = false;
@@ -358,10 +358,10 @@ namespace ToothVibe
             FlowLayoutRow row2 = new FlowLayoutRow(_step2);
             FlatButton close2 = FlatButton.SecondaryBtn("Masquer");
             close2.Click += delegate { HideNow(); Close(); };
-            FlatButton copy = FlatButton.SecondaryBtn("Copier le mot de passe (efface apres 30 s)");
+            FlatButton copy = FlatButton.SecondaryBtn("Copier le mot de passe (efface après 30 s)");
             copy.Click += delegate
             {
-                try { Clipboard.SetText(_pass.Text); Ui.Notify("Mot de passe copie. Le presse-papiers sera vide apres 30 s."); } catch { }
+                try { Clipboard.SetText(_pass.Text); Ui.Notify("Mot de passe copie. Le presse-papiers sera vide après 30 s."); } catch { }
                 _clipTimer = new System.Windows.Forms.Timer();
                 _clipTimer.Interval = 30000;
                 _clipTimer.Tick += delegate
@@ -376,7 +376,7 @@ namespace ToothVibe
             {
                 string url = _url.Text;
                 if (url.Length == 0) url = _s.SiteUrl;
-                if (url.Length == 0) { Ui.Notify("Aucune URL enregistree."); return; }
+                if (url.Length == 0) { Ui.Notify("Aucune URL enregistrée."); return; }
                 try { Shell.Open(url); } catch (Exception ex) { Ui.Error(this, ex.Message); }
             };
             row2.Controls.Add(close2);
@@ -388,7 +388,7 @@ namespace ToothVibe
                 if (_hideTimer != null) _hideTimer.Stop();
                 if (_clipTimer != null && _clipTimer.Enabled)
                 {
-                    // laisser le minuteur du presse-papiers vivre apres la fermeture est impossible :
+                    // laisser le minuteur du presse-papiers vivre après la fermeture est impossible :
                     // on vide immediatement a la fermeture du dialogue pour ne rien laisser trainer
                     _clipTimer.Stop();
                     try { if (Clipboard.ContainsText() && Clipboard.GetText() == _pass.Text) Clipboard.Clear(); } catch { }
@@ -409,7 +409,7 @@ namespace ToothVibe
             SupplierVaultData v = Store.GetSupplierVault(_s);
             if (v == null)
             {
-                Ui.Info(this, "Aucun identifiant chiffre n'est enregistre pour ce fournisseur.");
+                Ui.Info(this, "Aucun identifiant chiffre n'est enregistré pour ce fournisseur.");
                 Close();
                 return;
             }

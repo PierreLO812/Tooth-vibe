@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -67,7 +67,7 @@ namespace ToothVibe
             _search.Width = 320;
             _search.TextChanged += delegate { RefreshGrid(); };
             head.Controls.Add(_search);
-            Label searchHint = Ui.Muted("Rechercher : nom, n" + "\u00b0" + " dossier, telephone (Ctrl+K)");
+            Label searchHint = Ui.Muted("Rechercher : nom, n" + "\u00b0" + " dossier, téléphone (Ctrl+K)");
             searchHint.Location = new Point(448, 16);
             head.Controls.Add(searchHint);
 
@@ -112,7 +112,7 @@ namespace ToothVibe
                 _grid.Columns.Add("prenom", "Prenom");
                 _grid.Columns.Add("naissance", "Naissance");
                 _grid.Columns.Add("age", "Age");
-                _grid.Columns.Add("tel", "Telephone");
+                _grid.Columns.Add("tel", "Téléphone");
                 _grid.Columns.Add("alertes", "Alertes");
                 _grid.Columns["num"].FillWeight = 70;
                 _grid.Columns["nom"].FillWeight = 80;
@@ -130,7 +130,7 @@ namespace ToothVibe
                 string dobStr = DateTime.TryParse(p.DateNaissance, out dob) ? dob.ToString("dd/MM/yyyy") : "-";
                 int age = Store.PatientAge(p);
                 string ageStr = age >= 0 ? age + " ans" : "-";
-                int idx = _grid.Rows.Add(p.NumeroDossier, p.Nom, p.Prenom, dobStr, ageStr, p.Telephone, p.Alertes);
+                int idx = _grid.Rows.Add(p.NumeroDossier, p.Nom, p.Prenom, dobStr, ageStr, p.Téléphone, p.Alertes);
                 _grid.Rows[idx].Tag = p;
                 if (!string.IsNullOrEmpty(p.Alertes))
                 {
@@ -170,13 +170,13 @@ namespace ToothVibe
                         map[key] = i;
                     }
                 }
-                string[] cols = new string[] { "nom", "prenom", "date_naissance", "telephone", "email", "adresse" };
+                string[] cols = new string[] { "nom", "prenom", "date_naissance", "téléphone", "email", "adresse" };
                 foreach (string col in cols)
                 {
                     if (!map.ContainsKey(col))
                     {
                         Ui.Error(FindForm(), "Colonne manquante dans l'en-tete : \"" + col + "\".\n" +
-                            "Colonnes attendues : nom;prenom;date_naissance;telephone;email;adresse");
+                            "Colonnes attendues : nom;prenom;date_naissance;téléphone;email;adresse");
                         return;
                     }
                 }
@@ -207,7 +207,7 @@ namespace ToothVibe
                                 throw new Exception("date de naissance invalide : \"" + raw + "\"");
                             p.DateNaissance = dob.ToString("yyyy-MM-dd");
                         }
-                        p.Telephone = get("telephone");
+                        p.Téléphone = get("téléphone");
                         p.Email = get("email");
                         p.Adresse = get("adresse");
                         Store.SavePatient(p);
@@ -221,7 +221,7 @@ namespace ToothVibe
                 string msg = imported + " dossier" + (imported > 1 ? "s" : "") + " importe" + (imported > 1 ? "s" : "") + ".";
                 if (errors.Count > 0)
                 {
-                    Form f = new Form();
+                    Form f = new TvForm();
                     f.Text = "Rapport d'import";
                     f.Size = new Size(520, 360);
                     f.StartPosition = FormStartPosition.CenterParent;
@@ -275,9 +275,9 @@ namespace ToothVibe
     }
 
     // ------------------------------------------------------------------
-    // Formulaire patient (creation / modification).
+    // Formulaire patient (création / modification).
     // ------------------------------------------------------------------
-    public class PatientDialog : Form
+    public class PatientDialog : TvForm
     {
         public Patient Saved;
         private Patient _p;
@@ -309,7 +309,7 @@ namespace ToothVibe
             _adr = Multiline(50); _med = Ui.Input(); _allergies = Multiline(40);
             _alertes = Ui.Input(); _notes = Multiline(60); _secu = Ui.Input();
             _sexe = Ui.Combo();
-            _sexe.Items.Add("Non renseigne"); _sexe.Items.Add("Feminin"); _sexe.Items.Add("Masculin"); _sexe.Items.Add("Autre");
+            _sexe.Items.Add("Non renseigné"); _sexe.Items.Add("Féminin"); _sexe.Items.Add("Masculin"); _sexe.Items.Add("Autre");
             _dob = new DateTimePicker();
             _dob.Format = DateTimePickerFormat.Custom;
             _dob.CustomFormat = "dd/MM/yyyy";
@@ -317,7 +317,7 @@ namespace ToothVibe
             _dob.Font = new Font("Segoe UI", 10f);
             _dob.Dock = DockStyle.Fill;
 
-            _nom.Text = _p.Nom; _prenom.Text = _p.Prenom; _tel.Text = _p.Telephone; _mail.Text = _p.Email;
+            _nom.Text = _p.Nom; _prenom.Text = _p.Prenom; _tel.Text = _p.Téléphone; _mail.Text = _p.Email;
             _adr.Text = _p.Adresse; _med.Text = _p.MedecinTraitant; _allergies.Text = _p.Allergies;
             _alertes.Text = _p.Alertes; _notes.Text = _p.Notes; _secu.Text = _p.NumeroSecu;
             switch (_p.Sexe)
@@ -335,11 +335,11 @@ namespace ToothVibe
             AddRow(t, "Prenom", _prenom);
             AddRow(t, "Date de naissance", _dob);
             AddRow(t, "Sexe", _sexe);
-            AddRow(t, "Telephone", _tel);
+            AddRow(t, "Téléphone", _tel);
             AddRow(t, "E-mail", _mail);
             AddRow(t, "Adresse", _adr);
             AddRow(t, "Medecin traitant", _med);
-            AddRow(t, "N. securite sociale (facultatif)", _secu);
+            AddRow(t, "N. sécurité sociale (facultatif)", _secu);
             AddRow(t, "Allergies", _allergies);
             AddRow(t, "Alerte affichee en bandeau", _alertes);
             AddRow(t, "Notes cliniques", _notes);
@@ -356,7 +356,7 @@ namespace ToothVibe
                 _p.Prenom = _prenom.Text.Trim();
                 _p.DateNaissance = _dob.Checked ? _dob.Value.ToString("yyyy-MM-dd") : "";
                 _p.Sexe = new string[] { "non_renseigne", "F", "M", "autre" }[_sexe.SelectedIndex];
-                _p.Telephone = _tel.Text.Trim();
+                _p.Téléphone = _tel.Text.Trim();
                 _p.Email = _mail.Text.Trim();
                 _p.Adresse = _adr.Text.Trim();
                 _p.MedecinTraitant = _med.Text.Trim();
@@ -368,7 +368,7 @@ namespace ToothVibe
                 {
                     Store.SavePatient(_p);
                     Saved = _p;
-                    Ui.Notify("Dossier enregistre (" + _p.NumeroDossier + ").");
+                    Ui.Notify("Dossier enregistré (" + _p.NumeroDossier + ").");
                     Close();
                 }
                 catch (Exception ex) { Ui.Error(this, ex.Message); }
@@ -405,7 +405,7 @@ namespace ToothVibe
     }
 
     // ------------------------------------------------------------------
-    // Fiche patient : onglets Apercu, Schema, Imagerie, Scans, Documents, Devis, Consentements, Audit.
+    // Fiche patient : onglets Aperçu, Schema, Imagerie, Scans, Documents, Devis, Consentements, Audit.
     // ------------------------------------------------------------------
     public class PatientFilePage : Panel
     {
@@ -499,7 +499,7 @@ namespace ToothVibe
             int age = Store.PatientAge(_patient);
             string line = "N\u00b0 " + _patient.NumeroDossier + "   -   Ne(e) le " + dobStr +
                 (age >= 0 ? " (" + age + " ans)" : "") + "   -   " + Labels.Sexe(_patient.Sexe);
-            if (!string.IsNullOrEmpty(_patient.Telephone)) line += "   -   " + _patient.Telephone;
+            if (!string.IsNullOrEmpty(_patient.Téléphone)) line += "   -   " + _patient.Téléphone;
             _subLab.Text = line;
             if (!string.IsNullOrEmpty(_patient.Alertes) || !string.IsNullOrEmpty(_patient.Allergies))
             {
@@ -525,11 +525,11 @@ namespace ToothVibe
             RefreshOverview();
         }
 
-        // ---------------- Apercu ----------------
+        // ---------------- Aperçu ----------------
 
         private TabPage BuildOverview()
         {
-            TabPage page = new TabPage("Apercu");
+            TabPage page = new TabPage("Aperçu");
             page.BackColor = Theme.Bg;
             page.AutoScroll = true;
             _overview = new TableLayoutPanel();
@@ -581,7 +581,7 @@ namespace ToothVibe
 
         private Panel OverviewIdentityCard()
         {
-            Panel card = CardBox("Identite et coordonnees", 150);
+            Panel card = CardBox("Identité et coordonnées", 150);
             string lines = "Nom : " + _patient.FullName() +
                 "\nN\u00b0 dossier : " + _patient.NumeroDossier +
                 "\nSexe : " + Labels.Sexe(_patient.Sexe) +
@@ -592,7 +592,7 @@ namespace ToothVibe
             id.AutoSize = true;
             card.Controls.Add(id);
             Label contact = Ui.Muted(
-                (string.IsNullOrEmpty(_patient.Telephone) ? "" : "Telephone : " + _patient.Telephone + "\n") +
+                (string.IsNullOrEmpty(_patient.Téléphone) ? "" : "Téléphone : " + _patient.Téléphone + "\n") +
                 (string.IsNullOrEmpty(_patient.Email) ? "" : "E-mail : " + _patient.Email + "\n") +
                 (string.IsNullOrEmpty(_patient.Adresse) ? "" : "Adresse : " + _patient.Adresse));
             contact.Location = new Point(460, 38);
@@ -656,7 +656,7 @@ namespace ToothVibe
             }
             if (actes.Count == 0)
             {
-                Label l = Ui.Muted("Aucun acte enregistre.");
+                Label l = Ui.Muted("Aucun acte enregistré.");
                 l.Location = new Point(18, y);
                 card.Controls.Add(l);
                 y += 30;
@@ -684,13 +684,13 @@ namespace ToothVibe
                     string safe = (_patient.Nom + "_" + _patient.Prenom + "_" + _patient.NumeroDossier).Replace(" ", "_");
                     foreach (char c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c, '-');
                     dlg.FileName = "ToothVibe_export_" + safe + ".zip";
-                    dlg.Title = "Export RGPD : archive avec donnees dechiffrees (JSON, resume PDF, fichiers)";
+                    dlg.Title = "Export RGPD : archive avec données dechiffrees (JSON, résumé PDF, fichiers)";
                     if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
                     try
                     {
                         string zip = Store.ExportPatientZip(_patient, dlg.FileName);
                         Ui.Notify(FindForm(), "Archive RGPD exportee :\n" + zip +
-                            "\n\nContenu : dossier.json (toutes les donnees), resume.pdf, fichiers originaux dechiffres.");
+                            "\n\nContenu : dossier.json (toutes les données), resume.pdf, fichiers originaux dechiffres.");
                     }
                     catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
                 }
@@ -705,10 +705,10 @@ namespace ToothVibe
                 Ui.Info(FindForm(),
                     "Avant tout effacement :\n" +
                     "Le droit a l'effacement (RGPD) peut entrer en conflit avec l'obligation legale de conserver les dossiers medicaux.\n" +
-                    "Verifiez la duree de conservation applicable avant de continuer.");
+                    "Verifiez la durée de conservation applicable avant de continuer.");
                 if (!Ui.ConfirmTyped(FindForm(), "Effacer definitivement ce dossier",
-                    "Toutes les donnees du dossier " + _patient.FullName() + " (" + _patient.NumeroDossier + ") seront effacees : identite, odontogramme, actes, devis, imagerie, scans, documents, historique IA.\n" +
-                    "Les fichiers seront supprimes de facon securisee (ecrasement puis suppression). Seule une entree d'audit anonymisee sera conservee.\nCette action est journalisee.",
+                    "Toutes les données du dossier " + _patient.FullName() + " (" + _patient.NumeroDossier + ") seront effacees : identité, odontogramme, actes, devis, imagerie, scans, documents, historique IA.\n" +
+                    "Les fichiers seront supprimes de facon sécurisée (ecrasement puis suppression). L'historique d'audit est anonymise : seules l'action, la date et l'auteur de chaque evenement sont conserves.\nCette action est journalisee.",
                     (_patient.Nom + " " + _patient.Prenom).Trim()))
                     return;
                 try
@@ -716,12 +716,12 @@ namespace ToothVibe
                     DateTime eraseUtc = DateTime.UtcNow;
                     int n = Store.ErasePatient(_patient);
                     List<string> orphans = Store.SweepOrphanFiles();
-                    Ui.Notify("Dossier efface (" + n + " fichier(s) supprime(s) de facon securisee" +
+                    Ui.Notify("Dossier efface (" + n + " fichier(s) supprimé(s) de facon sécurisée" +
                         (orphans.Count > 0 ? ", " + orphans.Count + " fichier(s) orphelin(s) nettoyes" : "") + ").");
-                    // RGPD : les archives chiffrees creees avant l'effacement
+                    // RGPD : les archives chiffrées creees avant l'effacement
                     // contiennent encore le dossier : avertissement obligatoire.
                     // Marge +2 s : toute archive existant a l'instant de
-                    // l'effacement est listee (securite maximale).
+                    // l'effacement est listee (sécurité maximale).
                     List<BackupInfo> stale = BackupEngine.BackupsBefore(BackupEngine.TargetFolder(), eraseUtc.AddSeconds(2));
                     if (stale.Count > 0)
                         WarnStaleBackups(_patient.FullName(), stale);
@@ -733,24 +733,24 @@ namespace ToothVibe
             return card;
         }
 
-        // Avertissement obligatoire apres un effacement RGPD : tant qu'une
+        // Avertissement obligatoire après un effacement RGPD : tant qu'une
         // archive anterieure existe, l'oubli n'est pas total. L'admin peut
-        // supprimer ces archives de facon securisee ou creer une sauvegarde
+        // supprimer ces archives de facon sécurisée ou créer une sauvegarde
         // propre post-effacement (les anciennes restant a supprimer).
         private void WarnStaleBackups(string patientName, List<BackupInfo> stale)
         {
             StringBuilder sb = new StringBuilder();
             sb.Append("L'oubli n'est PAS total.\n\n");
-            sb.Append("Ces archives chiffrees ont ete creees AVANT l'effacement et contiennent encore le dossier ");
+            sb.Append("Ces archives chiffrées ont ete creees AVANT l'effacement et contiennent encore le dossier ");
             sb.Append(patientName);
             sb.Append(" :\n\n");
             foreach (BackupInfo b in stale)
                 sb.Append("  - " + System.IO.Path.GetFileName(b.Path) + "  (" + b.Date.ToString("dd/MM/yyyy HH:mm") + ")\n");
-            sb.Append("\nTant qu'une de ces archives existe, les donnees du dossier restent recuperables.\n");
-            sb.Append("Supprimez-les de facon securisee, ou creez une sauvegarde propre apres effacement.\n");
+            sb.Append("\nTant qu'une de ces archives existe, les données du dossier restent recuperables.\n");
+            sb.Append("Supprimez-les de facon sécurisée, ou créez une sauvegarde propre après effacement.\n");
             sb.Append("(Une sauvegarde post-effacement ne remplace pas la suppression des anciennes.)");
 
-            using (Form f = new Form())
+            using (Form f = new TvForm())
             {
                 f.Text = "ToothVibe - archives anterieures a l'effacement";
                 f.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -767,7 +767,7 @@ namespace ToothVibe
                 txt.ForeColor = Theme.Text;
                 txt.SetBounds(14, 12, 632, 216);
 
-                FlatButton del = FlatButton.DangerBtn("Supprimer ces archives (securise)");
+                FlatButton del = FlatButton.DangerBtn("Supprimer ces archives (sécurisé)");
                 del.SetBounds(14, 240, 240, 38);
                 del.Click += delegate
                 {
@@ -775,24 +775,24 @@ namespace ToothVibe
                     {
                         foreach (BackupInfo b in stale) BackupEngine.SecureDeleteBackup(b.Path);
                         Store.Audit("gdpr.archivepurge", "cabinet", "",
-                            stale.Count + " archive(s) de sauvegarde anterieure(s) a un effacement RGPD supprimees de facon securisee");
+                            stale.Count + " archive(s) de sauvegarde anterieure(s) a un effacement RGPD supprimees de facon sécurisée");
                         Store.SaveSettings();
-                        Ui.Notify(FindForm(), stale.Count + " archive(s) supprime(s) de facon securisee :\nl'effacement est maintenant complet.");
+                        Ui.Notify(FindForm(), stale.Count + " archive(s) supprimé(s) de facon sécurisée :\nl'effacement est maintenant complet.");
                         f.Close();
                     }
                     catch (Exception ex) { Ui.Error(f, ex.Message); }
                 };
 
-                FlatButton fresh = FlatButton.SecondaryBtn("Creer une sauvegarde apres effacement");
+                FlatButton fresh = FlatButton.SecondaryBtn("Créer une sauvegarde après effacement");
                 fresh.SetBounds(262, 240, 250, 38);
                 fresh.Click += delegate
                 {
                     try
                     {
                         string p = BackupEngine.CreatePostEraseBackup(BackupEngine.TargetFolder());
-                        Store.Audit("backup.postgdpr", "cabinet", "", "Sauvegarde propre creee apres un effacement RGPD : " + System.IO.Path.GetFileName(p));
+                        Store.Audit("backup.postgdpr", "cabinet", "", "Sauvegarde propre créée après un effacement RGPD : " + System.IO.Path.GetFileName(p));
                         Store.SaveSettings();
-                        Ui.Notify(FindForm(), "Sauvegarde post-effacement creee.\nPensez a supprimer les anciennes archives listees.");
+                        Ui.Notify(FindForm(), "Sauvegarde post-effacement créée.\nPensez a supprimer les anciennes archives listees.");
                         f.Close();
                     }
                     catch (Exception ex) { Ui.Error(f, ex.Message); }
@@ -802,7 +802,7 @@ namespace ToothVibe
                 later.SetBounds(520, 240, 126, 38);
                 later.Click += delegate
                 {
-                    Ui.Info(f, "Sans suppression des archives listees, l'effacement RGPD du dossier n'est pas complet : les donnees restent recuperables dans ces archives chiffrees.");
+                    Ui.Info(f, "Sans suppression des archives listees, l'effacement RGPD du dossier n'est pas complet : les données restent recuperables dans ces archives chiffrées.");
                     f.Close();
                 };
 
@@ -875,7 +875,7 @@ namespace ToothVibe
                 toolbar.Controls.Add(b);
                 x += b.Width + 8;
             }
-            Label legend = Ui.Muted("Legende : rouge = carie (saisie praticien) - bleu = restauration - gris = absente/extraite - orange = couronne - violet = implant - sarcelle = prothese/bridge - pointilles = incluse");
+            Label legend = Ui.Muted("Légende : rouge = carie (saisie praticien) - bleu = restauration - gris = absente/extraite - orange = couronne - violet = implant - sarcelle = prothese/bridge - pointilles = incluse");
             legend.Location = new Point(x + 8, 16);
             legend.AutoSize = true;
             toolbar.Controls.Add(legend);
@@ -951,7 +951,7 @@ namespace ToothVibe
                 {
                     List<PFile> scans = Store.FilesFor(_patient.Id).Where(x => x.Kind == "scan3d").ToList();
                     if (scans.Count < 2) { Ui.Info(FindForm(), "Importez au moins deux scans pour utiliser le comparatif."); return; }
-                    Form f = new Form();
+                    Form f = new TvForm();
                     f.Text = "Comparatif de scans";
                     f.Size = new Size(440, 200);
                     f.StartPosition = FormStartPosition.CenterParent;
@@ -1028,7 +1028,7 @@ namespace ToothVibe
             _quotesGrid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Theme.Panel;
             _quotesGrid.EnableHeadersVisualStyles = false;
             _quotesGrid.ColumnHeadersHeight = 30;
-            _quotesGrid.Columns.Add("num", "Numero");
+            _quotesGrid.Columns.Add("num", "Numéro");
             _quotesGrid.Columns.Add("objet", "Objet");
             _quotesGrid.Columns.Add("status", "Statut");
             _quotesGrid.Columns.Add("ttc", "Total TTC");
@@ -1088,7 +1088,7 @@ namespace ToothVibe
 
         private Quote SelectedQuote()
         {
-            if (_quotesGrid.SelectedRows.Count == 0) { Ui.Notify("Selectionnez d'abord un devis."); return null; }
+            if (_quotesGrid.SelectedRows.Count == 0) { Ui.Notify("Sélectionnez d'abord un devis."); return null; }
             return _quotesGrid.SelectedRows[0].Tag as Quote;
         }
 
@@ -1133,7 +1133,7 @@ namespace ToothVibe
                 {
                     Store.SetConsent(_patient.Id, key, cb.Checked);
                     RefreshConsentDates(t, keys);
-                    if (key == "ia" && cb.Checked) Ui.Notify("Consentement IA accorde : le conseiller pourra etre utilise pour ce dossier (donnees pseudonymisees).");
+                    if (key == "ia" && cb.Checked) Ui.Notify("Consentement IA accorde : le conseiller pourra etre utilise pour ce dossier (données pseudonymisees).");
                 };
                 t.Controls.Add(cb, 0, i);
                 Label date = new Label();
@@ -1205,11 +1205,11 @@ namespace ToothVibe
             _auditGrid.Columns.Add("date", "Date et heure");
             _auditGrid.Columns.Add("user", "Utilisateur");
             _auditGrid.Columns.Add("action", "Action");
-            _auditGrid.Columns.Add("detail", "Detail");
+            _auditGrid.Columns.Add("détail", "Détail");
             _auditGrid.Columns["date"].FillWeight = 70;
             _auditGrid.Columns["user"].FillWeight = 50;
             _auditGrid.Columns["action"].FillWeight = 60;
-            _auditGrid.Columns["detail"].FillWeight = 150;
+            _auditGrid.Columns["détail"].FillWeight = 150;
             page.Controls.Add(_auditGrid);
 
             foreach (AuditEntry a in Store.AuditForPatient(_patient.Id))

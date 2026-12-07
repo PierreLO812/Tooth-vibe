@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Printing;
@@ -220,7 +220,7 @@ namespace ToothVibe
 
         public static void ShowReorder(IWin32Window owner)
         {
-            Form f = new Form();
+            Form f = new TvForm();
             f.Text = "Liste a commander";
             f.Size = new Size(640, 480);
             f.StartPosition = FormStartPosition.CenterParent;
@@ -262,7 +262,7 @@ namespace ToothVibe
     // ------------------------------------------------------------------
     // Fiche article : informations, lots, mouvements.
     // ------------------------------------------------------------------
-    public class ItemDialog : Form
+    public class ItemDialog : TvForm
     {
         private StockItem _item;
         private TextBox _nom, _sku, _cat, _seuil, _unite;
@@ -352,13 +352,13 @@ namespace ToothVibe
             dellot.Location = new Point(454, 6); dellot.Width = 150;
             dellot.Click += delegate
             {
-                if (_lots.SelectedRows.Count == 0) { Ui.Info(this, "Selectionnez d'abord un lot dans la liste."); return; }
+                if (_lots.SelectedRows.Count == 0) { Ui.Info(this, "Sélectionnez d'abord un lot dans la liste."); return; }
                 StockLot lot = _lots.SelectedRows[0].Tag as StockLot;
                 if (lot == null) return;
-                if (Ui.Confirm(this, "Supprimer ce lot ?", "Lot " + lot.LotCode + " (" + lot.Quantite + ") sera supprime. Cette action est journalisee.", true))
+                if (Ui.Confirm(this, "Supprimer ce lot ?", "Lot " + lot.LotCode + " (" + lot.Quantite + ") sera supprimé. Cette action est journalisee.", true))
                 {
                     Store.Data.StockLots.Remove(lot);
-                    Store.Audit("stock.lot.delete", "stock_lot", lot.Id, "Lot " + lot.LotCode + " supprime");
+                    Store.Audit("stock.lot.delete", "stock_lot", lot.Id, "Lot " + lot.LotCode + " supprimé");
                     Store.Save();
                     RefreshLots();
                 }
@@ -462,10 +462,10 @@ namespace ToothVibe
             List<StockLot> lots = Store.LotsFor(_item.Id).Where(l => l.Quantite > 0).ToList();
             if ((reason == "sortie" || reason == "ajustement") && lots.Count == 0)
             {
-                Ui.Error(this, "Aucun lot disponible. Creez d'abord une entree de stock.");
+                Ui.Error(this, "Aucun lot disponible. Créez d'abord une entree de stock.");
                 return;
             }
-            Form f = new Form();
+            Form f = new TvForm();
             f.Text = reason == "entree" ? "Entree de stock" : reason == "sortie" ? "Sortie de stock" : "Ajustement";
             f.Size = new Size(420, 300);
             f.StartPosition = FormStartPosition.CenterParent;
@@ -474,7 +474,7 @@ namespace ToothVibe
             f.Font = new Font("Segoe UI", 9.5f);
             f.BackColor = Theme.Bg;
 
-            // creation des champs (l'ordre d'ajout sera inverse du visuel)
+            // création des champs (l'ordre d'ajout sera inverse du visuel)
             Label qLab = Ui.Caption(reason == "entree" ? "Quantite recue" : "Quantite " + reason, false, 9);
             qLab.ForeColor = Theme.Muted; qLab.Dock = DockStyle.Top; qLab.Padding = new Padding(12, 12, 12, 2);
             TextBox qte = Ui.Input(); qte.Dock = DockStyle.Top; qte.Text = "1";
@@ -592,7 +592,7 @@ namespace ToothVibe
                 _item.Id = Store.NewId();
                 _item.Actif = true;
                 Store.Data.StockItems.Add(_item);
-                Store.Audit("stock.item.create", "stock_item", _item.Id, "Article cree : " + _item.Nom);
+                Store.Audit("stock.item.create", "stock_item", _item.Id, "Article créé : " + _item.Nom);
                 _isNew = false;
             }
             else
@@ -600,12 +600,12 @@ namespace ToothVibe
                 Store.Audit("stock.item.update", "stock_item", _item.Id, "Article modifie : " + _item.Nom);
             }
             Store.Save();
-            Ui.Notify("Article enregistre.");
+            Ui.Notify("Article enregistré.");
             Close();
         }
     }
 
-    public class LotDialog : Form
+    public class LotDialog : TvForm
     {
         public LotDialog(StockLot lot, bool allowEdit)
         {

@@ -137,14 +137,14 @@
 ### Commercialisation
 - Licence hors ligne signée RSA-2048 (cabinet, plan, expiration), essai 14 jours,
   courtoisie 15 jours puis lecture seule (jamais de blocage des données).
-- Outil éditeur de licences séparé (`tools/Keygen.exe`), clé privée jamais
+- Licences : fichiers signés fournis par l'éditeur ; clé privée de signature jamais
   archivée ni livrée.
 - Écran À propos (version, licence, AGPL-3.0, notices tierces), vérification
   facultative de mise à jour (manifeste HTTPS), journal de plantage sans
   données patient + envoi au support.
 - `build.cmd` unique vers `dist\`, signature de code facultative par
   variable d'environnement, installateur Inno Setup facultatif.
-- Guide utilisateur PDF, README, documentation RGPD et QA.
+- README, documentation RGPD et QA.
 - Suite de tests étendue : **175 assertions**, compilation en 0 erreur /
   0 avertissement.
 

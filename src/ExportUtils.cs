@@ -1,5 +1,5 @@
-// Outils d'export : archive ZIP autonome (entrees stockees + CRC32) et
-// generateur PDF minimal (resume de dossier, WinAnsi). Aucune dependance
+﻿// Outils d'export : archive ZIP autonome (entrees stockees + CRC32) et
+// generateur PDF minimal (résumé de dossier, WinAnsi). Aucune dependance
 // externe : tout tient dans le framework .NET.
 using System;
 using System.Collections.Generic;
@@ -133,7 +133,7 @@ namespace ToothVibe
 
     // ------------------------------------------------------------------
     // Lecteur ZIP minimal (entrees stockees et deflate non utilisees ici) :
-    // sert a verifier une archive en lecture. Prend en charge la methode
+    // sert a vérifier une archive en lecture. Prend en charge la methode
     // 0 (stockee). Suffisant pour relire nos propres archives.
     // ------------------------------------------------------------------
     public static class ZipReader
@@ -167,12 +167,12 @@ namespace ToothVibe
     }
 
     // ------------------------------------------------------------------
-    // PDF minimal : texte WinAnsi, pagination, multi-pages. Genere un
+    // PDF minimal : texte WinAnsi, pagination, multi-pages. Généré un
     // document valide sans dependance externe.
     // ------------------------------------------------------------------
     public static class MiniPdf
     {
-        // Genere un PDF multi-pages a partir de lignes.
+        // Généré un PDF multi-pages a partir de lignes.
         // Retourne les octets d'un document valide (Helvetica, WinAnsi).
         public static byte[] Build(List<PdfLine> lines, string title, float pageW, float pageH, float margin)
         {
@@ -275,7 +275,7 @@ namespace ToothVibe
         public PdfLine(string text, float size, bool bold) { Text = text; Size = size; Bold = bold; }
     }
 
-    // Resume de dossier patient (PDF) pour l'export RGPD.
+    // Résumé de dossier patient (PDF) pour l'export RGPD.
     public static class PatientPdf
     {
         public static byte[] Summarize(Patient p)
@@ -283,21 +283,21 @@ namespace ToothVibe
             List<PdfLine> lines = new List<PdfLine>();
             Settings s = Store.Data.Settings;
             lines.Add(new PdfLine("Cabinet : " + s.RaisonSociale, 10, true));
-            lines.Add(new PdfLine("Resume du dossier patient - genere le " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"), 9, false));
+            lines.Add(new PdfLine("Résumé du dossier patient - généré le " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"), 9, false));
             lines.Add(new PdfLine("", 6, false));
-            lines.Add(new PdfLine("Identite", 11, true));
+            lines.Add(new PdfLine("Identité", 11, true));
             lines.Add(new PdfLine("Nom : " + p.FullName(), 10, false));
-            lines.Add(new PdfLine("Numero de dossier : " + p.NumeroDossier, 10, false));
+            lines.Add(new PdfLine("Numéro de dossier : " + p.NumeroDossier, 10, false));
             if (!string.IsNullOrEmpty(p.DateNaissance)) lines.Add(new PdfLine("Date de naissance : " + p.DateNaissance, 10, false));
             if (!string.IsNullOrEmpty(p.Sexe) && p.Sexe != "non_renseigne") lines.Add(new PdfLine("Sexe : " + Labels.Sexe(p.Sexe), 10, false));
-            if (!string.IsNullOrEmpty(p.Telephone)) lines.Add(new PdfLine("Telephone : " + p.Telephone, 10, false));
+            if (!string.IsNullOrEmpty(p.Téléphone)) lines.Add(new PdfLine("Téléphone : " + p.Téléphone, 10, false));
             if (!string.IsNullOrEmpty(p.Email)) lines.Add(new PdfLine("E-mail : " + p.Email, 10, false));
             if (!string.IsNullOrEmpty(p.Allergies)) lines.Add(new PdfLine("Allergies : " + p.Allergies, 10, false));
             lines.Add(new PdfLine("", 6, false));
 
             lines.Add(new PdfLine("Odontogramme (statuts par dent)", 11, true));
             List<ToothRec> teeth = Store.TeethFor(p.Id);
-            if (teeth.Count == 0) lines.Add(new PdfLine("Aucun statut dentaire enregistre.", 9, false));
+            if (teeth.Count == 0) lines.Add(new PdfLine("Aucun statut dentaire enregistré.", 9, false));
             foreach (ToothRec t in teeth)
             {
                 lines.Add(new PdfLine("Dent " + t.Fdi + " (" + Fdi.ToothName(t.Fdi) + ") : " + Labels.Presence(t.Presence) +
@@ -307,7 +307,7 @@ namespace ToothVibe
 
             lines.Add(new PdfLine("Actes", 11, true));
             List<Acte> actes = Store.ActesFor(p.Id);
-            if (actes.Count == 0) lines.Add(new PdfLine("Aucun acte enregistre.", 9, false));
+            if (actes.Count == 0) lines.Add(new PdfLine("Aucun acte enregistré.", 9, false));
             foreach (Acte a in actes)
                 lines.Add(new PdfLine(a.Date + " - " + a.Libelle + (a.ToothFdi > 0 ? " (dent " + a.ToothFdi + ")" : "") +
                     (string.IsNullOrEmpty(a.Surfaces) ? "" : " faces " + a.Surfaces) + " - " + a.Praticien, 9, false));
@@ -315,7 +315,7 @@ namespace ToothVibe
 
             lines.Add(new PdfLine("Devis", 11, true));
             List<Quote> quotes = Store.QuotesForPatient(p.Id);
-            if (quotes.Count == 0) lines.Add(new PdfLine("Aucun devis enregistre.", 9, false));
+            if (quotes.Count == 0) lines.Add(new PdfLine("Aucun devis enregistré.", 9, false));
             foreach (Quote q in quotes)
                 lines.Add(new PdfLine(q.Number + " - " + q.Objet + " - " + q.TotalTtc.ToString("0.00") + " EUR - " + Labels.QuoteStatus(q.Status), 9, false));
             lines.Add(new PdfLine("", 6, false));

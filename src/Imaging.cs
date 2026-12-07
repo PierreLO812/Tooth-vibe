@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -19,13 +19,13 @@ namespace ToothVibe
         public int Width;
         public int Height;
         public byte[] Gray;   // 8 bits par pixel, pret a afficher
-        public byte[] Raw;    // donnees brutes (8 ou 16 bits) pour le fenetrage
+        public byte[] Raw;    // données brutes (8 ou 16 bits) pour le fenetrage
         public int BitsAllocated = 16;
         public int Signed = 0;
         public double Slope = 1;
         public double Intercept = 0;
-        public double WC;     // centre de fenetre courant
-        public double WW;     // largeur de fenetre courante
+        public double WC;     // centre de fenêtre courant
+        public double WW;     // largeur de fenêtre courante
         public bool Invert;
 
         // Recalcule les 8 bits affichables avec un nouveau fenetrage.
@@ -132,7 +132,7 @@ namespace ToothVibe
                 {
                     // longueur non definie : seulement accepte sur les sequences, qu'on ne lit pas
                     if (tag == 0x7FE00010)
-                        throw new Exception("Donnees de pixels encapsulees non supportees (DICOM compresse).");
+                        throw new Exception("Données de pixels encapsulees non supportees (DICOM compresse).");
                     throw new Exception("Element DICOM de longueur non definie : fichier non supporte.");
                 }
                 if (valStart + len > all.Length) break;
@@ -182,7 +182,7 @@ namespace ToothVibe
                         Array.Copy(all, valStart, pixelData, 0, len);
                         break;
                 }
-                if (pixelData != null) break;   // rien d'utile apres les pixels
+                if (pixelData != null) break;   // rien d'utile après les pixels
                 pos = valStart + len;
             }
 
@@ -190,7 +190,7 @@ namespace ToothVibe
                 throw new Exception("Fichier DICOM incomplet (dimensions ou pixels absentes).");
             int expected = rows * cols * (bitsAllocated == 8 ? 1 : 2);
             if (pixelData.Length < expected)
-                throw new Exception("Fichier DICOM tronque : les donnees de pixels sont incompletes.");
+                throw new Exception("Fichier DICOM tronque : les données de pixels sont incompletes.");
 
             // fenetrage automatique si absent
             if (double.IsNaN(wc) || double.IsNaN(ww) || ww <= 0)
@@ -275,7 +275,7 @@ namespace ToothVibe
         // ------------------------------------------------------------------
         // Anonymisation DICOM : recopie le fichier en remplacant les
         // identifiants du patient (meme longueur d'octets, offsets
-        // conserves). Ne touche ni aux pixels ni aux donnees cliniques.
+        // conserves). Ne touche ni aux pixels ni aux données cliniques.
         // Retourne le nombre de champs anonymises, -1 si le fichier
         // n'est pas un DICOM non compresse gerez par le lecteur.
         // ------------------------------------------------------------------
@@ -314,7 +314,7 @@ namespace ToothVibe
                 throw new Exception("DICOM big-endian non supporte.");
             bool implicitVr = (ts == "1.2.840.10008.1.2");
 
-            // champs a anonymiser : identite patient et references externes
+            // champs a anonymiser : identité patient et references externes
             Dictionary<uint, string> targets = new Dictionary<uint, string>();
             targets[0x00100010] = "ANONYMIZED^PATIENT";          // PatientName
             targets[0x00100020] = "ANON";                        // PatientID
@@ -355,7 +355,7 @@ namespace ToothVibe
                 }
                 if (len == -1) break;
                 if (valStart + len > all.Length) break;
-                if (tag == 0x7FE00010) break;   // pixels : rien d'utile apres
+                if (tag == 0x7FE00010) break;   // pixels : rien d'utile après
                 string replace;
                 if (len > 0 && targets.TryGetValue(tag, out replace))
                 {
@@ -374,7 +374,7 @@ namespace ToothVibe
     // ------------------------------------------------------------------
     // Visionneuse 2D : zoom, deplacement, contraste, annotations.
     // ------------------------------------------------------------------
-    public class ImagingViewerForm : Form
+    public class ImagingViewerForm : TvForm
     {
         private PFile _file;
         private Bitmap _bmp;
@@ -584,7 +584,7 @@ namespace ToothVibe
                     Store.Audit("file.anonymize", "file", _file.Id,
                         "Export d'une copie DICOM anonymisee de " + _file.OriginalName + " (" + n + " champs anonymises)", _file.PatientId);
                     Store.Save();
-                    Ui.Notify("Copie anonymisee creee (" + n + " champs d'identite effaces).");
+                    Ui.Notify("Copie anonymisee créée (" + n + " champs d'identité effaces).");
                 }
                 catch (Exception ex) { Ui.Error(this, ex.Message); }
             }
@@ -616,7 +616,7 @@ namespace ToothVibe
             _canvas.Invalidate();
         }
 
-        // transform image -> ecran (sans rotation : rotation appliquee autour du centre)
+        // transform image -> écran (sans rotation : rotation appliquee autour du centre)
         private Point ImgToScreen(double ix, double iy)
         {
             double cx = _bmp.Width / 2.0, cy = _bmp.Height / 2.0;
@@ -645,7 +645,7 @@ namespace ToothVibe
             g.InterpolationMode = InterpolationMode.Bilinear;
             if (_bmp == null) return;
 
-            // centre du rendu : coin image a _offset, mise a l'echelle _zoom, rotation autour du centre
+            // centre du rendu : coin image a _offset, mise a l'échelle _zoom, rotation autour du centre
             g.TranslateTransform(_offset.X + _bmp.Width * _zoom / 2f, _offset.Y + _bmp.Height * _zoom / 2f);
             g.RotateTransform(_rotation);
             g.TranslateTransform(-_bmp.Width * _zoom / 2f, -_bmp.Height * _zoom / 2f);
@@ -671,7 +671,7 @@ namespace ToothVibe
             }
             g.ResetTransform();
 
-            // annotations (coordonnees image)
+            // annotations (coordonnées image)
             foreach (ImageAnnotation a in _ann)
             {
                 if (a.Kind == "fleche")
@@ -803,7 +803,7 @@ namespace ToothVibe
 
         public static string AskText(IWin32Window owner, string title, string label)
         {
-            Form f = new Form();
+            Form f = new TvForm();
             f.Text = title;
             f.FormBorderStyle = FormBorderStyle.FixedDialog;
             f.StartPosition = FormStartPosition.CenterParent;
@@ -991,13 +991,13 @@ namespace ToothVibe
             link.Font = new Font("Segoe UI", 8f);
             link.Click += delegate
             {
-                string raw = ImagingViewerForm.AskText(FindForm(), "Lier une dent", "Numero FDI de la dent concernee (vide pour retirer le lien) :");
+                string raw = ImagingViewerForm.AskText(FindForm(), "Lier une dent", "Numéro FDI de la dent concernee (vide pour retirer le lien) :");
                 if (raw == null) return;
                 raw = raw.Trim();
                 int fdi = 0;
                 if (raw.Length > 0 && (!int.TryParse(raw, out fdi) || !Fdi.Valid(fdi)))
                 {
-                    Ui.Error(FindForm(), "Numero FDI invalide. Exemples : 16, 21, 36, 51.");
+                    Ui.Error(FindForm(), "Numéro FDI invalide. Exemples : 16, 21, 36, 51.");
                     return;
                 }
                 f.ToothFdi = fdi;
@@ -1013,11 +1013,11 @@ namespace ToothVibe
             del.Font = new Font("Segoe UI", 8f);
             del.Click += delegate
             {
-                if (Ui.Confirm(FindForm(), "Supprimer ce fichier ?", "Le fichier \"" + f.OriginalName + "\" sera definitivement supprime du dossier. Cette action est journalisee.", true))
+                if (Ui.Confirm(FindForm(), "Supprimer ce fichier ?", "Le fichier \"" + f.OriginalName + "\" sera definitivement supprimé du dossier. Cette action est journalisee.", true))
                 {
                     Store.DeleteFile(f);
                     RefreshGallery();
-                    Ui.Notify("Fichier supprime.");
+                    Ui.Notify("Fichier supprimé.");
                     if (OnChanged != null) OnChanged();
                 }
             };

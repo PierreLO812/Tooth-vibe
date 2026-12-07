@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -12,7 +12,7 @@ namespace ToothVibe
     // ------------------------------------------------------------------
     // Conseiller IA : aide a la redaction, JAMAIS un diagnostic.
     // ------------------------------------------------------------------
-    public class AiCounselorForm : Form
+    public class AiCounselorForm : TvForm
     {
         private Patient _patient;      // null = mode aide logicielle
         private ComboBox _task;
@@ -23,7 +23,7 @@ namespace ToothVibe
 
         public const string SystemPrompt =
             "Tu es un assistant de redaction pour un cabinet dentaire francais. " +
-            "Tu AIDES le praticien ou l'assistante a reformuler, expliquer et organiser ce qu'ils ont deja decide et saisi. " +
+            "Tu AIDES le praticien ou l'assistante a reformuler, expliquer et organiser ce qu'ils ont déjà decide et saisi. " +
             "Tu ne poses JAMAIS de diagnostic, tu ne detectes JAMAIS de caries ou de lesions sur des images (aucune image n'est envoyee de toute facon), " +
             "et tu ne recommandes pas un traitement comme s'il etait prescrit : tu reformules les elements fournis et tu proposes des formulations claires. " +
             "Reponds en francais, en langage simple, de facon concise et professionnelle.";
@@ -68,7 +68,7 @@ namespace ToothVibe
             _task.Items.Add("Aide a l'organisation du cabinet / suggestions de reassort");
             _task.SelectedIndex = 0;
 
-            Label t2 = Ui.Caption("Elements, contexte, brouillon (ce que vous avez deja decide) :", false, 9);
+            Label t2 = Ui.Caption("Elements, contexte, brouillon (ce que vous avez déjà decide) :", false, 9);
             t2.ForeColor = Theme.Muted; t2.Dock = DockStyle.Top; t2.Padding = new Padding(0, 8, 0, 2);
             _input = new TextBox();
             _input.Multiline = true;
@@ -104,8 +104,8 @@ namespace ToothVibe
             _send.Click += delegate { PrepareAndSend(); };
             row.Controls.Add(_send);
 
-            // rappel des donnees envoyables
-            Label dataNote = Ui.Muted("Les donnees du patient sont toujours pseudonymisees avant l'envoi. Aucune image (radio, scan) n'est jamais envoyee.");
+            // rappel des données envoyables
+            Label dataNote = Ui.Muted("Les données du patient sont toujours pseudonymisees avant l'envoi. Aucune image (radio, scan) n'est jamais envoyee.");
             dataNote.Dock = DockStyle.Bottom;
             dataNote.Height = 26;
             dataNote.Padding = new Padding(16, 4, 16, 0);
@@ -145,7 +145,7 @@ namespace ToothVibe
             Settings s = Store.Data.Settings;
             if (!s.AiEnabled || string.IsNullOrEmpty(s.AiKey))
             {
-                Ui.Error(this, "Le conseiller IA n'est pas encore configure.\n\nPour l'activer :\n1. Ouvrez Parametres (role administrateur)\n2. Renseignez l'URL du fournisseur (ex : https://api.mistral.ai/v1), le modele et la cle\n3. Activez le conseiller\n\nToothVibe reste pleinement utilisable sans le conseiller IA.");
+                Ui.Error(this, "Le conseiller IA n'est pas encore configure.\n\nPour l'activer :\n1. Ouvrez Paramètrès (role administrateur)\n2. Renseignez l'URL du fournisseur (ex : https://api.mistral.ai/v1), le modèle et la cle\n3. Activez le conseiller\n\nToothVibe reste pleinement utilisable sans le conseiller IA.");
                 return;
             }
             if (string.IsNullOrEmpty(_input.Text.Trim()) && _patient == null)
@@ -168,15 +168,15 @@ namespace ToothVibe
                 }
             }
 
-            // fenetre d'apercu : ce qui part exactement
-            Form preview = new Form();
-            preview.Text = "Apercu avant envoi - verification obligatoire";
+            // fenêtre d'aperçu : ce qui part exactement
+            Form preview = new TvForm();
+            preview.Text = "Aperçu avant envoi - vérification obligatoire";
             preview.Size = new Size(700, 560);
             preview.StartPosition = FormStartPosition.CenterParent;
             preview.AutoScaleMode = AutoScaleMode.Dpi;
             preview.Font = new Font("Segoe UI", 9.5f);
             preview.BackColor = Theme.Bg;
-            Label url = Ui.Caption("Destinataire : " + s.AiBaseUrl.TrimEnd('/') + "/chat/completions  (modele : " + s.AiModel + ")", false, 9);
+            Label url = Ui.Caption("Destinataire : " + s.AiBaseUrl.TrimEnd('/') + "/chat/completions  (modèle : " + s.AiModel + ")", false, 9);
             url.ForeColor = Theme.Muted; url.Dock = DockStyle.Top; url.Padding = new Padding(12, 10, 12, 4);
             preview.Controls.Add(url);
             TextBox payload = new TextBox();
@@ -189,7 +189,7 @@ namespace ToothVibe
             preview.Controls.Add(payload);
             CheckBox agree = new CheckBox();
             agree.Dock = DockStyle.Top;
-            agree.Text = "J'autorise l'envoi de ces donnees pseudonymisees a ce fournisseur. Ce n'est pas un diagnostic.";
+            agree.Text = "J'autorise l'envoi de ces données pseudonymisees a ce fournisseur. Ce n'est pas un diagnostic.";
             agree.Padding = new Padding(12, 6, 12, 4);
             preview.Controls.Add(agree);
             FlowLayoutRow prow = new FlowLayoutRow(preview);
@@ -272,7 +272,7 @@ namespace ToothVibe
                 }
                 catch (Exception ex)
                 {
-                    error = "Echec de l'appel : " + ex.Message;
+                    error = "Échec de l'appel : " + ex.Message;
                 }
                 try
                 {

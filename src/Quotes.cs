@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Printing;
@@ -118,8 +118,8 @@ namespace ToothVibe
         public static Patient PickPatient(IWin32Window owner)
         {
             List<Patient> patients = Store.Patients();
-            if (patients.Count == 0) { Ui.Error(owner, "Creez d'abord un patient."); return null; }
-            Form f = new Form();
+            if (patients.Count == 0) { Ui.Error(owner, "Créez d'abord un patient."); return null; }
+            Form f = new TvForm();
             f.Text = "Nouveau devis - choisir le patient";
             f.Size = new Size(460, 160);
             f.StartPosition = FormStartPosition.CenterParent;
@@ -146,7 +146,7 @@ namespace ToothVibe
 
         public static void ChangeStatus(IWin32Window owner, Quote q)
         {
-            Form f = new Form();
+            Form f = new TvForm();
             f.Text = "Statut du devis " + q.Number;
             f.Size = new Size(420, 170);
             f.StartPosition = FormStartPosition.CenterParent;
@@ -179,7 +179,7 @@ namespace ToothVibe
 
         private Quote Selected()
         {
-            if (_grid.SelectedRows.Count == 0) { Ui.Notify("Selectionnez d'abord un devis dans la liste."); return null; }
+            if (_grid.SelectedRows.Count == 0) { Ui.Notify("Sélectionnez d'abord un devis dans la liste."); return null; }
             return _grid.SelectedRows[0].Tag as Quote;
         }
 
@@ -187,12 +187,12 @@ namespace ToothVibe
         {
             if (_grid.Columns.Count == 0)
             {
-                _grid.Columns.Add("num", "Numero");
+                _grid.Columns.Add("num", "Numéro");
                 _grid.Columns.Add("patient", "Patient");
                 _grid.Columns.Add("objet", "Objet");
                 _grid.Columns.Add("status", "Statut");
                 _grid.Columns.Add("ttc", "Total TTC");
-                _grid.Columns.Add("date", "Emis le");
+                _grid.Columns.Add("date", "Émis le");
             }
             _grid.Rows.Clear();
             foreach (Quote q in Store.Quotes())
@@ -211,7 +211,7 @@ namespace ToothVibe
     // ------------------------------------------------------------------
     // Editeur de devis.
     // ------------------------------------------------------------------
-    public class QuoteEditorForm : Form
+    public class QuoteEditorForm : TvForm
     {
         private Quote _quote;
         private List<QuoteLine> _lines = new List<QuoteLine>();
@@ -376,7 +376,7 @@ namespace ToothVibe
             row.Controls.Add(close);
             if (_locked)
             {
-                Label lockInfo = Ui.Muted("Devis accepte ou refuse : verrouille. Dupliquez-le pour creer une nouvelle version.");
+                Label lockInfo = Ui.Muted("Devis accepte ou refuse : verrouille. Dupliquez-le pour créer une nouvelle version.");
                 lockInfo.ForeColor = Theme.Warn;
                 lockInfo.Dock = DockStyle.Fill;
                 lockInfo.TextAlign = ContentAlignment.MiddleLeft;
@@ -512,7 +512,7 @@ namespace ToothVibe
             Gather();
             foreach (QuoteLine l in _lines)
             {
-                if (string.IsNullOrEmpty(l.Libelle)) { if (!silent) Ui.Error(this, "Chaque ligne doit avoir un libelle."); return false; }
+                if (string.IsNullOrEmpty(l.Libelle)) { if (!silent) Ui.Error(this, "Chaque ligne doit avoir un libellé."); return false; }
             }
             _quote.Objet = _objet.Text.Trim();
             _quote.ValidUntil = _valid.Value.ToString("yyyy-MM-dd");
@@ -523,7 +523,7 @@ namespace ToothVibe
             try
             {
                 Store.SaveQuote(_quote, _lines.Where(l => !string.IsNullOrEmpty(l.Libelle)).ToList());
-                Ui.Notify("Devis " + _quote.Number + " enregistre.");
+                Ui.Notify("Devis " + _quote.Number + " enregistré.");
                 return true;
             }
             catch (Exception ex)
@@ -563,7 +563,7 @@ namespace ToothVibe
                     // en-tete cabinet
                     g.DrawString(s.RaisonSociale, titleF, dark, left, y);
                     y += 30;
-                    g.DrawString((s.Adresse + "   -   " + s.Telephone + "   -   " + s.Email).Trim(), bF, mut, left, y);
+                    g.DrawString((s.Adresse + "   -   " + s.Téléphone + "   -   " + s.Email).Trim(), bF, mut, left, y);
                     y += 18;
                     if (!string.IsNullOrEmpty(s.Siret)) { g.DrawString("SIRET : " + s.Siret, sF, mut, left, y); y += 15; }
                     y += 12;
@@ -575,7 +575,7 @@ namespace ToothVibe
                     y += 20;
                     DateTime d;
                     string dateStr = "";
-                    if (DateTime.TryParse(q.IssuedAt, out d)) dateStr = "Emis le " + d.ToString("dd/MM/yyyy");
+                    if (DateTime.TryParse(q.IssuedAt, out d)) dateStr = "Émis le " + d.ToString("dd/MM/yyyy");
                     else if (DateTime.TryParse(q.CreatedAt, out d)) dateStr = "Date : " + d.ToString("dd/MM/yyyy");
                     g.DrawString(dateStr, bF, mut, W - 50 - g.MeasureString(dateStr, bF).Width, y);
                     y += 16;
@@ -612,7 +612,7 @@ namespace ToothVibe
 
                     // tableau
                     float colLib = left, colDent = left + 300, colQte = left + 360, colPu = left + 410, colTva = left + 480, colTot = left + 530;
-                    g.DrawString("LIBELLE", sF, mut, colLib, y);
+                    g.DrawString("LIBELLÉ", sF, mut, colLib, y);
                     g.DrawString("DENT", sF, mut, colDent, y);
                     g.DrawString("QTE", sF, mut, colQte, y);
                     g.DrawString("PU HT", sF, mut, colPu, y);

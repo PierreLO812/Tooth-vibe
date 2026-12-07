@@ -11,8 +11,6 @@ du 06/12, v1.0.2 (machine de build, Windows, .NET Framework 4 in-box, compilateu
 | 1.2 | Application : 0 erreur, **0 avertissement** (`/warn:4 /warnaserror+`) | PASS |
 | 1.3 | Tests : 0 erreur, 0 avertissement | PASS |
 | 1.4 | Sorties dans `dist\` : ToothVibe.exe (331 Ko), ToothVibe.Tests.exe | PASS |
-| 1.5 | Guide PDF régénéré (`docs\Guide-ToothVibe.pdf`, accents français vérifiés) | PASS — 2 pages |
-| 1.6 | Outil éditeur Keygen.exe construit séparément de l'application | PASS |
 
 ## 2. Tests automatiques (définition du fait)
 

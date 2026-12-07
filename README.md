@@ -81,9 +81,8 @@ une licence dans Paramètres > Licence (fichier `.tvlic` signé RSA-2048 fourni 
 l'éditeur). Après expiration : **15 jours de courtoisie**, puis mode **lecture
 seule** — vos données restent toujours consultables et exportables, jamais bloquées.
 
-L'outil de génération de licences (`tools\Keygen.exe`, construit par `build.cmd`)
-reste chez l'éditeur : la clé privée de signature **n'est jamais livrée ni archivée
-dans ce dépôt**.
+Les licences sont des fichiers signés produits par l'éditeur : la clé privée de
+signature **n'est jamais livrée ni archivée dans ce dépôt**.
 
 ## Fonctionnalités
 
@@ -100,15 +99,8 @@ dans ce dépôt**.
 | **Sécurité** | Verrouillage plein écran (F12, inactivité, session Windows), blocage anti-force-brute (délai croissant), journal d'audit chaîné cryptographiquement avec vérification d'intégrité. |
 | **RGPD** | Consentements par patient, durée de conservation réglable, registre des traitements, export et effacement intégral. |
 
-### Données de démonstration
-
-Paramètres > Démonstration > **Charger les données de démonstration** : patients
-fictifs, stock avec alertes, devis, scans 3D. Utile pour découvrir le logiciel ;
-entièrement optionnel et effaçable en un clic.
-
 ## Documentation
 
-- `docs/Guide-ToothVibe.pdf` — guide utilisateur en français (regénéré par `build.cmd`).
 - `docs/rgpd.md` — conformité RGPD du cabinet.
 - `docs/QA.md` — liste de contrôle qualité exécutée à chaque livraison.
 - `docs/decisions.md` — décisions d'architecture.
@@ -124,7 +116,7 @@ build.cmd
 
 Le script compile l'application (`app.rsp`, C# 5 / WinForms / .NET Framework 4,
 **0 erreur, 0 avertissement, avertissements traités en erreurs**), la suite de
-tests (`tests.rsp`), le guide PDF et l'outil éditeur de licences, puis signe
+tests (`tests.rsp`), puis signe
 facultativement avec `signtool` si `TV_SIGN_CERT` est défini.
 
 ### Tests automatiques (271 assertions)

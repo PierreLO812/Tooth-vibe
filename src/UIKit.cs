@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -35,6 +35,20 @@ namespace ToothVibe
         public static Color ToothImplant = Color.FromArgb(139, 92, 246);
         public static Color ToothProthese = Color.FromArgb(20, 184, 166);
         public static Color ToothIncluse = Color.FromArgb(226, 232, 240);
+    }
+
+    // ------------------------------------------------------------------
+    // Fenêtre de base : mise a l'échelle DPI correcte partout. Sans
+    // AutoScaleDimensions, AutoScaleMode.Dpi ne met rien a l'échelle :
+    // la base fixe la reference 96 dpi UNE seule fois, avant le mode.
+    // ------------------------------------------------------------------
+    public class TvForm : Form
+    {
+        public TvForm()
+        {
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -233,7 +247,7 @@ namespace ToothVibe
         // Confirmation par saisie du nom (effacement RGPD).
         public static bool ConfirmTyped(IWin32Window owner, string title, string message, string typedRequired)
         {
-            Form f = new Form();
+            Form f = new TvForm();
             f.Text = title;
             f.FormBorderStyle = FormBorderStyle.FixedDialog;
             f.StartPosition = FormStartPosition.CenterParent;
@@ -295,8 +309,8 @@ namespace ToothVibe
         public void Add(Control c) { Controls.Add(c); }
     }
 
-    // petit message temporaire en bas a droite de l'ecran
-    public class Toast : Form
+    // petit message temporaire en bas a droite de l'écran
+    public class Toast : TvForm
     {
         private Timer _timer;
         private string _message;

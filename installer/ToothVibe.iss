@@ -38,13 +38,11 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 [Files]
 Source: "..\dist\ToothVibe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\ToothVibe.Tests.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
-Source: "..\docs\Guide-ToothVibe.pdf"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\ToothVibe"; Filename: "{app}\{#AppExeName}"
-Name: "{group}\Guide utilisateur (PDF)"; Filename: "{app}\Guide-ToothVibe.pdf"; Flags: skipifsourcedoesntexist
 Name: "{autodesktop}\ToothVibe"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Tasks]

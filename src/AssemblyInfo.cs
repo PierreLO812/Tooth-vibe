@@ -1,4 +1,4 @@
-// Informations d'assembly ToothVibe (affichees dans les proprietes du fichier exe).
+﻿// Informations d'assembly ToothVibe (affichees dans les proprietes du fichier exe).
 using System;
 using System.Reflection;
 using System.Runtime.InteropServices;

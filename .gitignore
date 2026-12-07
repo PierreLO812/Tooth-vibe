@@ -28,3 +28,6 @@ tools/Keygen.exe
 Thumbs.db
 desktop.ini
 *.swp
+
+# Outils editeur (hors depot public) : generateur de licences, verification de paire.
+private-tools/

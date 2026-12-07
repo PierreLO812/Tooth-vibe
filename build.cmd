@@ -4,8 +4,10 @@ rem  ToothVibe - compilation en UNE commande vers le dossier dist\
 rem  Aucune installation requise : compilateur C# inclus dans Windows.
 rem
 rem  Usage          : build.cmd
-rem  Resultat       : dist\ToothVibe.exe, dist\ToothVibe.Tests.exe,
-rem                   docs\Guide-ToothVibe.pdf, tools\Keygen.exe (editeur)
+rem  Resultat       : dist\ToothVibe.exe, dist\ToothVibe.Tests.exe
+rem
+rem  Outils editeur (facultatifs, hors depot public) : si le dossier
+rem  private-tools\ existe, le generateur de licences y est compile.
 rem
 rem  Signature de code (facultative) : si la variable d'environnement
 rem  TV_SIGN_CERT pointe vers un certificat .pfx (mot de passe dans
@@ -24,28 +26,26 @@ if not exist "%CSC%" (
 
 if not exist dist mkdir dist
 
-echo [1/5] Application (ToothVibe.exe)...
+echo [1/4] Application (ToothVibe.exe)...
 "%CSC%" @app.rsp
 if errorlevel 1 goto :fail
 move /y ToothVibe.exe dist\ToothVibe.exe >nul
 
-echo [2/5] Tests automatiques (ToothVibe.Tests.exe)...
+echo [2/4] Tests automatiques (ToothVibe.Tests.exe)...
 "%CSC%" @tests.rsp
 if errorlevel 1 goto :fail
 move /y ToothVibe.Tests.exe dist\ToothVibe.Tests.exe >nul
 
-echo [3/5] Guide utilisateur (PDF)...
-"%CSC%" /nologo /optimize+ /out:dist\_guidegen.exe tools\MakeGuide.cs
-if errorlevel 1 goto :fail
-dist\_guidegen.exe docs\Guide-ToothVibe.pdf
-if errorlevel 1 goto :fail
-del dist\_guidegen.exe >nul 2>nul
+echo [3/4] Outils editeur (facultatifs)...
+if exist private-tools\keygen.rsp (
+    "%CSC%" @private-tools\keygen.rsp
+    if errorlevel 1 goto :fail
+    echo   Outils editeur compiles dans private-tools\.
+) else (
+    echo   Aucun outil editeur local : etape ignoree.
+)
 
-echo [4/5] Outil editeur : generateur de licences (tools\Keygen.exe)...
-"%CSC%" @tools\keygen.rsp
-if errorlevel 1 goto :fail
-
-echo [5/5] Signature de code...
+echo [4/4] Signature de code...
 if defined TV_SIGN_CERT (
     where signtool >nul 2>nul
     if errorlevel 1 (
@@ -67,8 +67,6 @@ echo ============================================================
 echo  BUILD OK
 echo    dist\ToothVibe.exe         - application portable
 echo    dist\ToothVibe.Tests.exe   - suite de tests autonome
-echo    docs\Guide-ToothVibe.pdf   - guide utilisateur
-echo    tools\Keygen.exe           - generateur de licences (editeur)
 echo ============================================================
 exit /b 0
 

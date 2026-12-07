@@ -1,4 +1,4 @@
-param()
+﻿param()
 # Smoke test complet de l'exe reel (UI Automation) :
 # premier lancement -> boite d'essai -> assistant 3 etapes (cabinet, admin,
 # code de recuperation) -> connexion -> ECRAN PRINCIPAL.
@@ -125,7 +125,7 @@ Write-Output ("2. Boite d'essai affichee : '" + ($mb.Current.Name) + "' -> OK")
 [void](Invoke-Button $mb "OK")
 
 # 3. assistant, etape 1 : identite du cabinet
-$wiz = Wait-Window "ToothVibe - premiere utilisation" 30
+$wiz = Wait-Window "ToothVibe - première utilisation" 30
 if ($wiz -eq $null) { Write-Output "FAIL: assistant absent"; if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }; exit 1 }
 Write-Output "3. Assistant ouvert (etape 1 : identite du cabinet)"
 $edits = Find-Edits $wiz
@@ -147,7 +147,7 @@ Write-Output "4. Administrateur saisi, Suivant clique (etape 3 attendue)."
 
 # 5. assistant, etape 3 : code de recuperation -> cocher + Terminer
 Start-Sleep -Milliseconds 800
-$step3ok = Invoke-Checkbox $wiz "enregistre"
+$step3ok = Invoke-Checkbox $wiz "enregistré"
 if (-not $step3ok) { Write-Output "FAIL: case de confirmation absente"; Stop-Process -Id $proc.Id -Force; exit 1 }
 Start-Sleep -Milliseconds 400
 # diagnostic : etat de la case et du bouton

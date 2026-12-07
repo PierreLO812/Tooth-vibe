@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace ToothVibe
 {
     // ------------------------------------------------------------------
-    // Modele de donnees (serialize en JSON localement, par le Store).
+    // Modèle de données (serialize en JSON localement, par le Store).
     // ------------------------------------------------------------------
 
     public class Settings
@@ -16,7 +16,7 @@ namespace ToothVibe
         public string Adresse = "";
         public string Siret = "";
         public string Email = "";
-        public string Telephone = "";
+        public string Téléphone = "";
         public string TvaMode = "franchise";   // franchise | tva
         public double TauxTva = 20;
         public string MentionsDevis = "";
@@ -28,14 +28,14 @@ namespace ToothVibe
         public bool AiEnabled = false;
         public string AiKey = "";               // chiffre avec la cle maitresse (Vault)
         public bool DemoLoaded = false;
-        public string BackupFolder = "";        // dossier de sauvegardes (local ou UNC), vide = dossier donnees/backups
+        public string BackupFolder = "";        // dossier de sauvegardes (local ou UNC), vide = dossier données/backups
         public bool BackupOnExit = true;
-        public string LastDailyBackup = "";     // date ISO de la derniere sauvegarde quotidienne
-        public string LastWeeklyBackup = "";    // date ISO de la derniere sauvegarde hebdomadaire (lundi)
-        public string LastMonthlyBackup = "";    // date ISO de la derniere sauvegarde mensuelle (1er du mois)
-        public string UpdateManifestUrl = "";   // manifeste JSON HTTPS facultatif ; vide = verification desactivee
-        public int RetentionYears = 10;         // duree de conservation conseillee des dossiers (RGPD)
-        public string TrialStartedAt = "";      // date de debut d'essai (yyyy-MM-dd), chiffree dans le conteneur
+        public string LastDailyBackup = "";     // date ISO de la dernière sauvegarde quotidienne
+        public string LastWeeklyBackup = "";    // date ISO de la dernière sauvegarde hebdomadaire (lundi)
+        public string LastMonthlyBackup = "";    // date ISO de la dernière sauvegarde mensuelle (1er du mois)
+        public string UpdateManifestUrl = "";   // manifeste JSON HTTPS facultatif ; vide = vérification désactivée
+        public int RetentionYears = 10;         // durée de conservation conseillee des dossiers (RGPD)
+        public string TrialStartedAt = "";      // date de debut d'essai (yyyy-MM-dd), chiffrée dans le conteneur
     }
 
     public class User
@@ -57,7 +57,7 @@ namespace ToothVibe
         public string Prenom = "";
         public string DateNaissance = "";   // yyyy-MM-dd ou ""
         public string Sexe = "non_renseigne";   // F | M | autre | non_renseigne
-        public string Telephone = "";
+        public string Téléphone = "";
         public string Email = "";
         public string Adresse = "";
         public string MedecinTraitant = "";
@@ -118,7 +118,7 @@ namespace ToothVibe
     public class ImageAnnotation
     {
         public string Kind = "fleche";   // fleche | texte
-        public double X1, Y1, X2, Y2;    // coordonnees image (pixels)
+        public double X1, Y1, X2, Y2;    // coordonnées image (pixels)
         public string Text = "";
         public string CreatedAt = "";
         public string Author = "";
@@ -196,10 +196,10 @@ namespace ToothVibe
         public string Nom = "";
         public string Contact = "";
         public string Email = "";
-        public string Telephone = "";
+        public string Téléphone = "";
         public string SiteUrl = "";
         public string Notes = "";
-        public string VaultBlob = "";    // identifiants d'acces chiffres (JSON -> Vault.EncryptString)
+        public string VaultBlob = "";    // identifiants d'accès chiffres (JSON -> Vault.EncryptString)
         public bool Actif = true;
     }
 
@@ -241,7 +241,7 @@ namespace ToothVibe
     {
         public string Id = "";
         public int Seq = 0;              // ordre d'insertion (chaine d'integrite)
-        public string PrevHash = "";     // empreinte de l'entree precedente
+        public string PrevHash = "";     // empreinte de l'entree précédente
         public string Hash = "";         // empreinte SHA-256 de cette entree
         public string UserId = "";
         public string UserName = "";
@@ -264,7 +264,7 @@ namespace ToothVibe
     }
 
     // ------------------------------------------------------------------
-    // Numerotation FDI (reference du schema dentaire).
+    // Numérotation FDI (reference du schema dentaire).
     // ------------------------------------------------------------------
     public static class Fdi
     {
@@ -294,7 +294,7 @@ namespace ToothVibe
                 switch (pos)
                 {
                     case 1: return "Incisive centrale temporaire";
-                    case 2: return "Incisive laterale temporaire";
+                    case 2: return "Incisive latérale temporaire";
                     case 3: return "Canine temporaire";
                     case 4: return "1re molaire temporaire";
                     case 5: return "2e molaire temporaire";
@@ -304,10 +304,10 @@ namespace ToothVibe
             switch (pos)
             {
                 case 1: return "Incisive centrale";
-                case 2: return "Incisive laterale";
+                case 2: return "Incisive latérale";
                 case 3: return "Canine";
-                case 4: return "1re premolaire";
-                case 5: return "2e premolaire";
+                case 4: return "1re prémolaire";
+                case 5: return "2e prémolaire";
                 case 6: return "1re molaire";
                 case 7: return "2e molaire";
                 case 8: return "Dent de sagesse";
@@ -418,15 +418,15 @@ namespace ToothVibe
                 }
             }
             ReplaceAll(ref text, p.NumeroDossier, dosT);
-            if (!string.IsNullOrEmpty(p.Telephone))
+            if (!string.IsNullOrEmpty(p.Téléphone))
             {
-                ReplaceAll(ref text, p.Telephone, telT);
-                ReplaceAll(ref text, Regex.Replace(p.Telephone, @"[\s\.\-]", ""), telT);
+                ReplaceAll(ref text, p.Téléphone, telT);
+                ReplaceAll(ref text, Regex.Replace(p.Téléphone, @"[\s\.\-]", ""), telT);
             }
             ReplaceAll(ref text, p.Email, mailT);
             ReplaceAll(ref text, p.Adresse, adrT);
 
-            // numero de securite sociale (NIR) : litteral + motifs generaux
+            // numéro de sécurité sociale (NIR) : litteral + motifs generaux
             string secu = (p.NumeroSecu ?? "").Replace(" ", "").Trim();
             if (secu.Length >= 13)
             {
@@ -448,7 +448,7 @@ namespace ToothVibe
         {
             switch (key)
             {
-                case "presente": return "Presente";
+                case "presente": return "Présente";
                 case "absente": return "Absente";
                 case "extraite": return "Extraite";
                 case "incluse": return "Incluse";
@@ -471,10 +471,10 @@ namespace ToothVibe
             switch (s)
             {
                 case "brouillon": return "Brouillon";
-                case "envoye": return "Envoye";
-                case "accepte": return "Accepte";
-                case "refuse": return "Refuse";
-                case "expire": return "Expire";
+                case "envoye": return "Envoyé";
+                case "accepte": return "Accepté";
+                case "refuse": return "Refusé";
+                case "expire": return "Expiré";
                 default: return s;
             }
         }
@@ -484,7 +484,7 @@ namespace ToothVibe
             switch (m)
             {
                 case "panoramique": return "Panoramique";
-                case "retroalveolaire": return "Retroalveolaire";
+                case "retroalveolaire": return "Rétroalvéolaire";
                 case "photo": return "Photo";
                 case "autre": return "Autre";
                 default: return m;
@@ -495,24 +495,24 @@ namespace ToothVibe
         {
             switch (s)
             {
-                case "F": return "Feminin";
+                case "F": return "Féminin";
                 case "M": return "Masculin";
                 case "autre": return "Autre";
-                default: return "Non renseigne";
+                default: return "Non renseigné";
             }
         }
 
         public static string[] ActeTemplates = new string[]
         {
             "Detartrage", "Composite 1 face", "Composite 2 faces", "Composite 3 faces et +",
-            "Extraction simple", "Couronne ceramo-metalique", "Endodontie monoradiculee", "Application de fluor"
+            "Extraction simple", "Couronne céramo-métallique", "Endodontie monoradiculee", "Application de fluor"
         };
 
         public static string[] ConsentLabels = new string[]
         {
             "Soins et tenue du dossier",
             "Imagerie (radios, photos)",
-            "Aide a la redaction IA (donnees pseudonymisees)",
+            "Aide a la redaction IA (données pseudonymisees)",
             "Autre"
         };
     }

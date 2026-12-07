@@ -1,3 +1,4 @@
+﻿#if TV_DEMO
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -8,20 +9,20 @@ using System.Windows.Forms;
 
 namespace ToothVibe
 {
-    // Donnees de demonstration : 100 % fictives, clairement nommees "PATIENT TEST".
+    // Données de demonstration : 100 % fictives, clairement nommees "PATIENT TEST".
     public static class Demo
     {
         public static void Seed()
         {
             if (Store.Data.Settings.DemoLoaded)
             {
-                Ui.Notify("Les donnees de demonstration sont deja chargees.");
+                Ui.Notify("Les données de demonstration sont déjà chargees.");
                 return;
             }
 
             // ---------------- patients ----------------
             Patient claire = NewPatient("PATIENT TEST", "Claire", "1978-05-12", "F", "01 23 45 67 89", "claire.test@exemple.fr",
-                "12 rue des Lilas, 45000 Orleans", "Penicilline (declaree)", "Terrain allergique - verifier avant antibiotherapie");
+                "12 rue des Lilas, 45000 Orleans", "Penicilline (declaree)", "Terrain allergique - vérifier avant antibiotherapie");
             Patient anais = NewPatient("PATIENT TEST", "Anais", "1990-11-03", "F", "02 34 56 78 90", "anais.test@exemple.fr",
                 "8 avenue de la Gare, 45000 Orleans", "", "");
             Patient leo = NewPatient("PATIENT TEST", "Leo", "2017-06-25", "M", "", "famille.test@exemple.fr",
@@ -48,7 +49,7 @@ namespace ToothVibe
 
             // ---------------- actes ----------------
             Acte(claire, 0, "Detartrage complet", "2025-11-12", "");
-            Acte(claire, 46, "Pose d'implant", "2025-09-18", "Implant 46, osteointegration verifiee");
+            Acte(claire, 46, "Pose d'implant", "2025-09-18", "Implant 46, osteointegration vérifiée");
             Acte(anais, 36, "Composite 2 faces", "2025-10-03", "faces O et M");
             Acte(anais, 0, "Detartrage complet", "2025-06-15", "");
             Acte(leo, 54, "Application de fluor", "2025-11-02", "Prevention caries - rendez-vous dans 6 mois");
@@ -59,9 +60,9 @@ namespace ToothVibe
             sup.Nom = "DentalPro Distribution (DEMO)";
             sup.Contact = "Service client";
             sup.Email = "commande@dentalpro.exemple";
-            sup.Telephone = "01 23 45 67 00";
+            sup.Téléphone = "01 23 45 67 00";
             sup.SiteUrl = "https://exemple.fr";
-            sup.Notes = "Fournisseur fictif fourni avec les donnees de demonstration.";
+            sup.Notes = "Fournisseur fictif fourni avec les données de demonstration.";
             Store.Data.Suppliers.Add(sup);
 
             // ---------------- stock ----------------
@@ -79,10 +80,10 @@ namespace ToothVibe
             // ---------------- devis accepte ----------------
             Quote q = new Quote();
             q.PatientId = claire.Id;
-            q.Objet = "Couronne ceramo-metalique sur implant 46";
+            q.Objet = "Couronne céramo-métallique sur implant 46";
             q.ValidUntil = DateTime.Now.AddMonths(2).ToString("yyyy-MM-dd");
             List<QuoteLine> qlines = new List<QuoteLine>();
-            qlines.Add(NewLine("Couronne ceramo-metalique sur implant", 46, 1, 550));
+            qlines.Add(NewLine("Couronne céramo-métallique sur implant", 46, 1, 550));
             qlines.Add(NewLine("Frais de mise en oeuvre et rendez-vous de controle", 46, 1, 80));
             Store.SaveQuote(q, qlines);
             Store.SetQuoteStatus(q, "envoye");
@@ -122,7 +123,7 @@ namespace ToothVibe
             try { File.Delete(tmpScan2); } catch { }
 
             Store.Data.Settings.DemoLoaded = true;
-            Store.Audit("demo.load", "cabinet", "", "Donnees de demonstration chargees");
+            Store.Audit("demo.load", "cabinet", "", "Données de demonstration chargees");
             Store.Save();
             Ui.Notify("Demonstration chargee : 3 patients TEST, stock, devis, radio et scans.");
         }
@@ -136,12 +137,12 @@ namespace ToothVibe
             p.Prenom = prenom;
             p.DateNaissance = dob;
             p.Sexe = sexe;
-            p.Telephone = tel;
+            p.Téléphone = tel;
             p.Email = mail;
             p.Adresse = adresse;
             p.Allergies = allergies;
             p.Alertes = alertes;
-            p.Notes = "Dossier de demonstration - donnees fictives.";
+            p.Notes = "Dossier de demonstration - données fictives.";
             Store.SavePatient(p);
             return p;
         }
@@ -169,12 +170,12 @@ namespace ToothVibe
             Store.SaveSurface(s, p.Id, fdi);
         }
 
-        private static void Acte(Patient p, int fdi, string libelle, string date, string desc)
+        private static void Acte(Patient p, int fdi, string libellé, string date, string desc)
         {
             Acte a = new Acte();
             a.PatientId = p.Id;
             a.ToothFdi = fdi;
-            a.Libelle = libelle;
+            a.Libelle = libellé;
             a.Date = date;
             a.Description = desc;
             Store.SaveActe(a);
@@ -192,7 +193,7 @@ namespace ToothVibe
             it.Unite = unite;
             it.Actif = true;
             Store.Data.StockItems.Add(it);
-            Store.Audit("stock.item.create", "stock_item", it.Id, "Article cree : " + nom);
+            Store.Audit("stock.item.create", "stock_item", it.Id, "Article créé : " + nom);
             return it;
         }
 
@@ -209,10 +210,10 @@ namespace ToothVibe
             Store.AddMovement(item, lot, qty, "entree", "Lot initial (demonstration)");
         }
 
-        private static QuoteLine NewLine(string libelle, int fdi, double qte, double pu)
+        private static QuoteLine NewLine(string libellé, int fdi, double qte, double pu)
         {
             QuoteLine l = new QuoteLine();
-            l.Libelle = libelle;
+            l.Libelle = libellé;
             l.ToothFdi = fdi;
             l.Qte = qte;
             l.PrixUnitaireHt = pu;
@@ -375,3 +376,4 @@ namespace ToothVibe
         }
     }
 }
+#endif

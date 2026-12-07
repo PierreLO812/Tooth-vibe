@@ -1,3 +1,4 @@
+/codepage:65001
 /target:winexe
 /win32icon:ToothVibe.ico
 /win32manifest:ToothVibe.manifest

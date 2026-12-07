@@ -1,4 +1,4 @@
-// ToothVibe - suite de tests automatisee (chiffrement, coffre, stockage,
+﻿// ToothVibe - suite de tests automatisee (chiffrement, coffre, stockage,
 // migration, RBAC, RGPD, audit, sauvegardes, verrou NAS, licences, devis,
 // pseudonymisation, archives/PDF). Sortie : toothvibe_selftest.txt.
 using System;
@@ -131,7 +131,7 @@ static class Tests
         Check(!Store.CheckPassword("Radiologie2025", hash), "CheckPassword mot de passe faux");
         Check(!Store.CheckPassword("Radiologie2024", hash.Substring(0, hash.Length - 2) + "zz"), "CheckPassword hash modifie refuse");
 
-        // ancien format SHA-1 : verification + mise a niveau
+        // ancien format SHA-1 : vérification + mise a niveau
         string legacy;
         using (var rfc = new Rfc2898DeriveBytes("Radiologie2024", new byte[16], 100000))
         {
@@ -140,7 +140,7 @@ static class Tests
         }
         string upgraded;
         bool okLegacy = Store.CheckPasswordUpgrade("Radiologie2024", legacy, out upgraded);
-        Check(okLegacy, "Ancien format SHA-1 verifie");
+        Check(okLegacy, "Ancien format SHA-1 vérifié");
         Check(upgraded != null && upgraded.StartsWith("pbkdf2s$310000$"), "Ancien format mis a niveau vers SHA-256");
         string none;
         Check(!Store.CheckPasswordUpgrade("faux", upgraded, out none) && none == null, "Nouveau format correct sans re-hachage superflu");
@@ -161,9 +161,9 @@ static class Tests
         Check(AesBox.TryDecrypt(key, boxed, out back), "AesBox aller-retour");
         CheckEq(Encoding.UTF8.GetString(back), Encoding.UTF8.GetString(plain), "AesBox contenu identique");
 
-        // deux chiffrements du meme texte different (IV aleatoire)
+        // deux chiffrements du meme texte different (IV aléatoire)
         byte[] boxed2 = AesBox.Encrypt(key, plain);
-        Check(!EqualsBytes(boxed, boxed2), "AesBox IV aleatoire par chiffrement");
+        Check(!EqualsBytes(boxed, boxed2), "AesBox IV aléatoire par chiffrement");
 
         // alterer le chiffre => detecte (MAC)
         byte[] tampered = (byte[])boxed.Clone();
@@ -198,23 +198,23 @@ static class Tests
         System.Text.RegularExpressions.Regex codeRe = new System.Text.RegularExpressions.Regex(
             "^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){5}$");
         Check(codeRe.IsMatch(phrase), "Coffre : code de recuperation au format attendu (6 groupes de 4)");
-        CheckEq(phrase.Replace("-", "").Length, 24, "Coffre : 24 caracteres = 120 bits d'entropie (>= 80)");
+        CheckEq(phrase.Replace("-", "").Length, 24, "Coffre : 24 caractères = 120 bits d'entropie (>= 80)");
         Check(phrase.IndexOf('I') < 0 && phrase.IndexOf('L') < 0 && phrase.IndexOf('O') < 0 && phrase.IndexOf('U') < 0,
-            "Coffre : alphabet base32 sans caracteres ambigus");
-        Check(phrase.Length >= 12, "Coffre : code de recuperation generee (" + phrase.Length + " caracteres)");
-        Check(File.Exists(Vault.KeyPathFor(dir)), "Coffre : fichier de cle cree");
-        Check(Vault.Unlocked && Vault.MasterKey != null && Vault.MasterKey.Length == 32, "Coffre deverrouille apres creation");
+            "Coffre : alphabet base32 sans caractères ambigus");
+        Check(phrase.Length >= 12, "Coffre : code de recuperation générée (" + phrase.Length + " caractères)");
+        Check(File.Exists(Vault.KeyPathFor(dir)), "Coffre : fichier de cle créé");
+        Check(Vault.Unlocked && Vault.MasterKey != null && Vault.MasterKey.Length == 32, "Coffre deverrouille après création");
 
         byte[] master = (byte[])Vault.MasterKey.Clone();
 
-        // DPAPI : deverrouillage par le compte Windows courant
+        // DPAPI : déverrouillage par le compte Windows courant
         Vault.MasterKey = null; Vault.Unlocked = false;
-        Check(Vault.UnlockWithDpapi(dir), "Coffre : deverrouillage DPAPI");
+        Check(Vault.UnlockWithDpapi(dir), "Coffre : déverrouillage DPAPI");
         Check(EqualsBytes(master, Vault.MasterKey), "Coffre : meme cle maitresse via DPAPI");
 
         // phrase de recuperation
         Vault.MasterKey = null; Vault.Unlocked = false;
-        Check(Vault.UnlockWithPassphrase(dir, phrase), "Coffre : deverrouillage par phrase");
+        Check(Vault.UnlockWithPassphrase(dir, phrase), "Coffre : déverrouillage par phrase");
         Check(EqualsBytes(master, Vault.MasterKey), "Coffre : meme cle maitresse via phrase");
         Check(!Vault.UnlockWithPassphrase(dir, "mauvaise-phrase-de-secours"), "Coffre : phrase erronee refusee");
 
@@ -225,10 +225,10 @@ static class Tests
         CheckEq(Vault.DecryptString(""), "", "Secret : vide reste vide");
 
         // changement de phrase
-        Vault.ChangeRecoveryPassphrase(dir, "nouvelle-phrase-tres-longue");
+        Vault.ChangeRecoveryPassphrase(dir, "nouvelle-phrase-très-longue");
         Vault.MasterKey = null; Vault.Unlocked = false;
-        Check(Vault.UnlockWithPassphrase(dir, "nouvelle-phrase-tres-longue"), "Coffre : nouvelle phrase acceptee");
-        Check(EqualsBytes(master, Vault.MasterKey), "Coffre : donnees intactes apres changement de phrase");
+        Check(Vault.UnlockWithPassphrase(dir, "nouvelle-phrase-très-longue"), "Coffre : nouvelle phrase acceptee");
+        Check(EqualsBytes(master, Vault.MasterKey), "Coffre : données intactes après changement de phrase");
         Check(!Vault.UnlockWithPassphrase(dir, phrase), "Coffre : ancienne phrase refusee");
     }
 
@@ -247,7 +247,7 @@ static class Tests
         Store.SavePatient(p);
         Store.Save();
 
-        Check(File.Exists(Path.Combine(dir, Store.ContainerName)), "Conteneur : fichier chiffre cree");
+        Check(File.Exists(Path.Combine(dir, Store.ContainerName)), "Conteneur : fichier chiffre créé");
         byte[] raw = File.ReadAllBytes(Path.Combine(dir, Store.ContainerName));
         Check(raw[0] == 'T' && raw[1] == 'V' && raw[2] == '1', "Conteneur : chiffre (magic TV1)");
         Check(raw.Length < 4000, "Conteneur : taille raisonnable");
@@ -255,21 +255,21 @@ static class Tests
         // relecture
         Store.Data = new AppData();
         Store.Load();
-        Check(Store.Data.Patients.Count == 1 && Store.Data.Patients[0].Nom == "Diallo", "Conteneur : donnees relues apres dechargement");
-        CheckEq(Store.GetAiKey(), "sk-cle-ia-987654321", "Conteneur : cle IA chiffree relue");
+        Check(Store.Data.Patients.Count == 1 && Store.Data.Patients[0].Nom == "Diallo", "Conteneur : données relues après dechargement");
+        CheckEq(Store.GetAiKey(), "sk-cle-ia-987654321", "Conteneur : cle IA chiffrée relue");
 
         // cle IA jamais en clair dans le fichier chiffre... elle l'est dans
-        // le JSON interne (deja chiffre au repos) : le conteneur entier est chiffre.
+        // le JSON interne (déjà chiffre au repos) : le conteneur entier est chiffre.
         string containerText = Encoding.UTF8.GetString(raw);
         Check(!containerText.Contains("sk-cle-ia-987654321"), "Conteneur : aucune cle en clair dans le fichier chiffre");
 
-        // fallback vers l'instantane .bak apres dommage
+        // fallback vers l'instantane .bak après dommage
         Store.Save();
         Store.Save();   // deux sauvegardes => data.tvdb + data.tvdb.bak
         File.WriteAllBytes(Path.Combine(dir, Store.ContainerName), new byte[] { 1, 2, 3 });
         Store.Data = new AppData();
         Store.Load();
-        Check(Store.Data.Patients.Count == 1 && Store.Data.Patients[0].Nom == "Diallo", "Conteneur : retour au dernier instantane sain apres dommage");
+        Check(Store.Data.Patients.Count == 1 && Store.Data.Patients[0].Nom == "Diallo", "Conteneur : retour au dernier instantane sain après dommage");
         Check(Store.UiAlerts.Count == 0, "Conteneur : aucun message d'alerte (restauration silencieuse)");
     }
 
@@ -299,16 +299,16 @@ static class Tests
 
         Store.MigrateFromPlaintext(Path.Combine(dir, "data.json"));
 
-        Check(!File.Exists(Path.Combine(dir, "data.json")), "Migration : fichier clair supprime");
-        Check(File.Exists(Path.Combine(dir, Store.ContainerName)), "Migration : conteneur chiffre cree");
-        Check(Store.Data.Patients.Count == 1 && Store.Data.Patients[0].Nom == "Bernard", "Migration : donnees conservees");
+        Check(!File.Exists(Path.Combine(dir, "data.json")), "Migration : fichier clair supprimé");
+        Check(File.Exists(Path.Combine(dir, Store.ContainerName)), "Migration : conteneur chiffre créé");
+        Check(Store.Data.Patients.Count == 1 && Store.Data.Patients[0].Nom == "Bernard", "Migration : données conservees");
         CheckEq(Store.Data.Version, 2, "Migration : version passe a 2");
         Check(Store.UiAlerts.Count == 0, "Migration : aucune erreur");
 
         byte[] stored = File.ReadAllBytes(Path.Combine(filesDir, "legacy-f1.txt"));
         Check(stored.Length > 3 && stored[0] == 'T' && stored[1] == 'V' && stored[2] == '1', "Migration : fichier chiffre en place");
         byte[] plainBack;
-        Check(AesBox.TryDecrypt(Vault.MasterKey, stored, out plainBack) && EqualsBytes(plainBack, fileContent), "Migration : contenu fichier intact apres chiffrement");
+        Check(AesBox.TryDecrypt(Vault.MasterKey, stored, out plainBack) && EqualsBytes(plainBack, fileContent), "Migration : contenu fichier intact après chiffrement");
         Check(Store.Data.Audit.Count > 0, "Migration : audit migre");
         int broken;
         Check(Store.VerifyAuditChain(out broken), "Migration : chaine d'audit habilitee sur l'historique migre");
@@ -325,7 +325,7 @@ static class Tests
         // matrice de roles
         Check(Store.RoleCan("admin", "patient.erase") && Store.RoleCan("praticien", "patient.erase"), "RBAC : admin+praticien peuvent effacer");
         Check(!Store.RoleCan("assistante", "patient.erase"), "RBAC : assistante ne peut pas effacer");
-        Check(!Store.RoleCan("praticien", "settings.write") && !Store.RoleCan("assistante", "settings.write"), "RBAC : parametres reserves a l'admin");
+        Check(!Store.RoleCan("praticien", "settings.write") && !Store.RoleCan("assistante", "settings.write"), "RBAC : paramètrès reserves a l'admin");
         Check(Store.RoleCan("assistante", "quote.write") && Store.RoleCan("assistante", "stock.write"), "RBAC : assistante ecrit devis et stock");
         Check(!Store.RoleCan("assistante", "data.wipe") && !Store.RoleCan("praticien", "user.manage"), "RBAC : remise a zero et utilisateurs admin seulement");
         Check(!Store.RoleCan("inconnu", "patient.write"), "RBAC : role inconnu refuse");
@@ -342,23 +342,23 @@ static class Tests
         Store.CurrentUser = assist;
         bool assistCanWrite = true;
         try { Store.SavePatient(p); } catch { assistCanWrite = false; }
-        Check(assistCanWrite, "RBAC : assistante cree un dossier");
+        Check(assistCanWrite, "RBAC : assistante créé un dossier");
 
         bool denied = false;
         try { Store.ErasePatient(p); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
-        Check(denied, "RBAC : effacement refuse pour assistante (couche donnees)");
+        Check(denied, "RBAC : effacement refuse pour assistante (couche données)");
 
         denied = false;
         try { Store.CreateUser("x@t", "X", "assistante", "MotDePasse123"); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
-        Check(denied, "RBAC : creation d'utilisateur refusee pour assistante");
+        Check(denied, "RBAC : création d'utilisateur refusee pour assistante");
 
         Store.CurrentUser = pratt;
         denied = false;
         try { Store.SetAiKey("cle"); } catch { denied = true; }
-        // SetAiKey n'applique pas de garde : verifie via settings.write
+        // SetAiKey n'applique pas de garde : vérifié via settings.write
         denied = false;
         try { Store.EnsureCan("settings.write"); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
-        Check(denied, "RBAC : parametres refus pour praticien");
+        Check(denied, "RBAC : paramètrès refus pour praticien");
         denied = false;
         try { Store.SetAiKey("cle-ia"); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
         Check(denied, "RBAC : SetAiKey refuse pour praticien (settings.write)");
@@ -370,30 +370,30 @@ static class Tests
         Check(denied, "RBAC : reinitialisation de mot de passe reservee a l'admin");
         denied = false;
         try { Store.DeactivateUser(assist); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
-        Check(denied, "RBAC : desactivation de compte reservee a l'admin");
+        Check(denied, "RBAC : désactivation de compte reservee a l'admin");
         bool prattCanActe = true;
         try { Acte a = new Acte(); a.PatientId = p.Id; a.Libelle = "Detartrage"; a.Date = "2024-01-10"; Store.SaveActe(a); } catch { prattCanActe = false; }
-        Check(prattCanActe, "RBAC : praticien enregistre un acte");
+        Check(prattCanActe, "RBAC : praticien enregistré un acte");
 
         // licence expiree : ecriture refusee pour tous, lecture et export permis
         Store.CurrentUser = admin;
         LicenseState.ReadOnly = true;
         denied = false;
         try { Patient p2 = new Patient(); p2.Nom = "Test"; Store.SavePatient(p2); } catch (Exception ex) { denied = ex.Message.Contains("lecture seule"); }
-        Check(denied, "RBAC : licence expiree bloque l'ecriture (couche donnees)");
+        Check(denied, "RBAC : licence expiree bloque l'ecriture (couche données)");
         bool canExport = Store.Can("export");
         Check(canExport, "RBAC : export reste autorise en lecture seule");
         LicenseState.ReadOnly = false;
         Store.CurrentUser = admin;
 
-        // gestion des comptes par l'admin (couche donnees)
+        // gestion des comptes par l'admin (couche données)
         bool selfRefused = false;
         try { Store.DeactivateUser(admin); } catch (Exception ex) { selfRefused = ex.Message.Contains("propre compte"); }
-        Check(selfRefused, "RBAC : impossible de desactiver son propre compte");
+        Check(selfRefused, "RBAC : impossible de désactiver son propre compte");
         bool pwOk = true;
         try { Store.SaveUserPassword(assist, "NouveauMot2Passe"); } catch { pwOk = false; }
         Check(pwOk && Store.CheckPassword("NouveauMot2Passe", assist.PasswordHash),
-            "RBAC : admin reinitialise un mot de passe (verifie)");
+            "RBAC : admin reinitialise un mot de passe (vérifié)");
     }
 
     static void TestGdprErase()
@@ -408,7 +408,7 @@ static class Tests
         Patient p = new Patient();
         p.Nom = "Meyer"; p.Prenom = "Alice"; p.DateNaissance = "1990-03-14";
         p.NumeroSecu = "2900314123457";
-        p.Telephone = "06 98 76 54 32";
+        p.Téléphone = "06 98 76 54 32";
         p.Adresse = "12 rue des Tests, Lyon";
         p.Email = "alice.meyer@example.fr";
         Store.SavePatient(p);
@@ -446,12 +446,12 @@ static class Tests
 
         int before = Store.Data.Audit.Count;
         int deleted = Store.ErasePatient(p);
-        CheckEq(deleted, 2, "RGPD : 2 fichiers supprimes de facon securisee");
+        CheckEq(deleted, 2, "RGPD : 2 fichiers supprimes de facon sécurisée");
         Check(!File.Exists(pathF), "RGPD : fichier physique detruit");
         List<string> orphans = Store.SweepOrphanFiles();
         CheckEq(orphans.Count, 0, "RGPD : zero fichier orphelin sur disque");
 
-        // plus aucune trace dans les donnees
+        // plus aucune trace dans les données
         string pid = p.Id;
         Check(Store.Data.Actes.Count == 0, "RGPD : actes effaces");
         Check(Store.Data.Teeth.Count == 0 && Store.Data.Surfaces.Count == 0, "RGPD : odontogramme efface");
@@ -461,20 +461,20 @@ static class Tests
         Check(Store.Data.Files.Count == 0, "RGPD : metadonnees de fichiers effacees");
         Check(Store.Data.Patients.Count == 1 && Store.Data.Patients[0].Deleted, "RGPD : dossier marque efface");
         Patient erased = Store.Data.Patients[0];
-        Check(erased.Nom == "DOSSIER EFFACE (RGPD)" && erased.Prenom == "" && erased.Telephone == "" && erased.Email == "" &&
+        Check(erased.Nom == "DOSSIER EFFACE (RGPD)" && erased.Prenom == "" && erased.Téléphone == "" && erased.Email == "" &&
               erased.DateNaissance == "" && erased.NumeroSecu == "" && erased.Adresse == "",
-              "RGPD : identite anonymisee");
+              "RGPD : identité anonymisee");
         // seule trace : l'entree d'audit anonymisee
         Check(Store.Data.Audit.Count == before + 1, "RGPD : une entree d'audit ajoutee");
         AuditEntry last = Store.Data.Audit[Store.Data.Audit.Count - 1];
-        Check(last.Action == "patient.erase" && !last.Summary.Contains("Meyer") && !last.Summary.Contains("Alice"), "RGPD : entree d'audit sans identite");
+        Check(last.Action == "patient.erase" && !last.Summary.Contains("Meyer") && !last.Summary.Contains("Alice"), "RGPD : entree d'audit sans identité");
 
         int brokenAt;
-        Check(Store.VerifyAuditChain(out brokenAt), "RGPD : chaine d'audit intacte apres effacement");
+        Check(Store.VerifyAuditChain(out brokenAt), "RGPD : chaine d'audit intacte après effacement");
 
         // --- (1a) l'instantane data.tvdb.bak ne contient plus le dossier ---
         string bakPath = Path.Combine(dir, Store.ContainerName) + ".bak";
-        Check(File.Exists(bakPath), "RGPD : instantane .bak regenere apres effacement");
+        Check(File.Exists(bakPath), "RGPD : instantane .bak regenere après effacement");
         byte[] bakCipher = File.ReadAllBytes(bakPath);
         byte[] bakPlain;
         Check(AesBox.TryDecrypt(Vault.MasterKey, bakCipher, out bakPlain), "RGPD : instantane .bak dechiffrable");
@@ -521,14 +521,14 @@ static class Tests
         byte[] staleContainer;
         Check(AesBox.TryDecrypt(Vault.MasterKey, staleEntries["data"], out staleContainer), "RGPD : conteneur de l'archive anterieure dechiffrable");
         Check(Encoding.UTF8.GetString(staleContainer).Contains("Meyer"), "RGPD : l'archive anterieure contient bien le dossier efface");
-        // suppression securisee des archives anterieures
+        // suppression sécurisée des archives anterieures
         foreach (BackupInfo b in stale) BackupEngine.SecureDeleteBackup(b.Path);
-        CheckEq(BackupEngine.BackupsBefore(bdir, staleLimit).Count, 0, "RGPD : plus aucune archive anterieure apres purge");
+        CheckEq(BackupEngine.BackupsBefore(bdir, staleLimit).Count, 0, "RGPD : plus aucune archive anterieure après purge");
         // sauvegarde propre post-effacement : elle ne doit pas etre comptee
         // (attente d'une seconde pleine : son horodatage est posterieur a l'effacement)
         System.Threading.Thread.Sleep(1200);
         string postPath = BackupEngine.CreatePostEraseBackup(bdir);
-        Check(File.Exists(postPath), "RGPD : sauvegarde post-effacement creee");
+        Check(File.Exists(postPath), "RGPD : sauvegarde post-effacement créée");
         CheckEq(BackupEngine.BackupsBefore(bdir, eraseUtc).Count, 0, "RGPD : la sauvegarde post-effacement n'est pas anterieure");
         // et elle ne contient pas le dossier : decodage de l'archive interne
         byte[] postCipher = File.ReadAllBytes(postPath);
@@ -557,10 +557,10 @@ static class Tests
         Store.Save();
 
         int broken;
-        Check(Store.VerifyAuditChain(out broken), "Audit : chaine verifiee");
+        Check(Store.VerifyAuditChain(out broken), "Audit : chaine vérifiée");
         Check(Store.Data.Audit.Count >= 5, "Audit : entrees presentent");
         AuditEntry e1 = Store.Data.Audit[1];
-        Check(e1.PrevHash == Store.Data.Audit[0].Hash, "Audit : chaque entree refere la precedente");
+        Check(e1.PrevHash == Store.Data.Audit[0].Hash, "Audit : chaque entree refere la précédente");
 
         // falsification detectee
         Store.Data.Audit[2].Summary = "FALSIFIE";
@@ -574,7 +574,7 @@ static class Tests
         intact = Store.VerifyAuditChain(out broken);
         Check(!intact, "Audit : suppression d'une entree detectee");
         Store.Data.Audit.Insert(1, removed);
-        Check(Store.VerifyAuditChain(out broken), "Audit : chaine reverifiee apres restauration");
+        Check(Store.VerifyAuditChain(out broken), "Audit : chaine reverifiee après restauration");
     }
 
     static void TestBackupRestore()
@@ -597,13 +597,13 @@ static class Tests
         List<BackupInfo> backups = BackupEngine.ListBackups(bdir);
         CheckEq(backups.FindAll(b => b.Kind == "daily").Count, 7, "Sauvegarde : rotation limite a 7 quotidiennes");
         string path = backups[0].Path;   // la plus recente
-        Check(File.Exists(path), "Sauvegarde : archive chiffree creee");
+        Check(File.Exists(path), "Sauvegarde : archive chiffrée créée");
         byte[] raw = File.ReadAllBytes(path);
-        Check(raw[0] == 'T' && raw[1] == 'V' && raw[2] == '1', "Sauvegarde : chiffree avec la cle du coffre");
+        Check(raw[0] == 'T' && raw[1] == 'V' && raw[2] == '1', "Sauvegarde : chiffrée avec la cle du coffre");
 
         // modification puis restauration
         Patient p2 = new Patient();
-        p2.Nom = "Nouveau"; p2.Prenom = "Apres";
+        p2.Nom = "Nouveau"; p2.Prenom = "Après";
         Store.SavePatient(p2);
         Store.Data.Patients[0].Nom = "MODIFIE";
         Store.Save();
@@ -700,7 +700,7 @@ static class Tests
         CheckEq(LicenseState.Current.Cabinet, "Cabinet Valide", "Licence valide : cabinet lu");
 
         // expiree depuis 5 jours => delai de courtoisie
-        File.WriteAllText(licensePath, SignLicense(privXml, "Cabinet Expire", DateTime.Now.AddDays(-5).ToString("yyyy-MM-dd")));
+        File.WriteAllText(licensePath, SignLicense(privXml, "Cabinet Expiré", DateTime.Now.AddDays(-5).ToString("yyyy-MM-dd")));
         LicenseState.Evaluate(pubXml);
         CheckEq(LicenseState.Mode, "grace", "Licence expiree : delai de courtoisie");
         Check(!LicenseState.ReadOnly, "Licence expiree : ecriture permise pendant le delai");
@@ -725,7 +725,7 @@ static class Tests
         LicenseState.Evaluate(pubXml);
         Check(LicenseState.Mode != "licensed" && LicenseState.Mode != "grace", "Licence falsifiee refusee");
 
-        // essai depasse => lecture seule (mais donnees et export accessibles)
+        // essai depasse => lecture seule (mais données et export accessibles)
         File.Delete(licensePath);
         Store.Data.Settings.TrialStartedAt = DateTime.Now.AddDays(-20).ToString("yyyy-MM-dd");
         LicenseState.Evaluate(pubXml);
@@ -733,7 +733,7 @@ static class Tests
 
         // contenu dechiffre par le biais du verificateur a cle explicite
         LicenseInfo info = LicenseCrypto.ParseAndVerify(SignLicense(privXml, "Cle explicite", future), pubXml);
-        Check(info != null && info.Cabinet == "Cle explicite", "Licence : verification avec cle explicite");
+        Check(info != null && info.Cabinet == "Cle explicite", "Licence : vérification avec cle explicite");
         Check(LicenseCrypto.ParseAndVerify("n'importe quoi", pubXml) == null, "Licence : contenu refuse");
 
         LicenseState.ReadOnly = false;
@@ -757,7 +757,7 @@ static class Tests
     {
         double ht, tva, ttc;
         List<QuoteLine> lines = new List<QuoteLine>();
-        lines.Add(new QuoteLine { Libelle = "Couronne ceramo-metalique 26", Qte = 1, PrixUnitaireHt = 580, TvaTaux = -1 });
+        lines.Add(new QuoteLine { Libelle = "Couronne céramo-métallique 26", Qte = 1, PrixUnitaireHt = 580, TvaTaux = -1 });
         QuoteMath.Compute(lines, false, 20.0, out ht, out tva, out ttc);
         CheckEq(ht, 580.0, "QuoteMath franchise HT=580");
         CheckEq(tva, 0.0, "QuoteMath franchise TVA=0");
@@ -777,7 +777,7 @@ static class Tests
         QuoteMath.Compute(lines, true, 20.0, out ht, out tva, out ttc);
         CheckEq(ht, 0.0, "QuoteMath qte negative -> HT=0");
 
-        // numero de devis
+        // numéro de devis
         string dir = SetupDir("quotes");
         Vault.CreateNew(dir);
         Store.DataDir = dir;
@@ -786,8 +786,8 @@ static class Tests
         Store.Save();
         string n1 = Store.NextQuoteNumber();
         string n2 = Store.NextQuoteNumber();
-        Check(n1.StartsWith("DV-" + DateTime.Now.Year + "-00001"), "Devis : premier numero " + n1);
-        Check(n2.EndsWith("00002"), "Devis : numerotation incrementee");
+        Check(n1.StartsWith("DV-" + DateTime.Now.Year + "-00001"), "Devis : premier numéro " + n1);
+        Check(n2.EndsWith("00002"), "Devis : numérotation incrementee");
     }
 
     static void TestPseudonymizer()
@@ -797,7 +797,7 @@ static class Tests
         p.Prenom = "Amandine";
         p.DateNaissance = "12/04/1978";
         p.NumeroDossier = "D-2024-0001";
-        p.Telephone = "06 12 34 56 78";
+        p.Téléphone = "06 12 34 56 78";
         p.Email = "amandine.lefevre@example.fr";
         p.Adresse = "3 rue des Lilas, Lyon";
         p.NumeroSecu = "2780412138461";
@@ -814,13 +814,13 @@ static class Tests
         Check(r.Contains("[PATIENT_A]") && r.Contains("[DN_A]") && r.Contains("[DOSSIER_A]") && r.Contains("[TEL_A]"), "Pseudo jetons presents");
 
         // NIR generic sans litteral stocke
-        string t2 = "Securite sociale : 1510267134567 ( autre patient )";
+        string t2 = "Sécurité sociale : 1510267134567 ( autre patient )";
         string r2 = Pseudonymizer.Pseudonymize(t2, p);
-        Check(r2.Contains("[NIR_A]"), "Pseudo NIR motif generique remplace");
+        Check(r2.Contains("[NIR_A]"), "Pseudo NIR motif générique remplace");
 
         // accent
         p.Nom = "Lef\u00e8vre";
-        string r3 = Pseudonymizer.Pseudonymize("Mme LEFEVRE telephone 0612345678", p);
+        string r3 = Pseudonymizer.Pseudonymize("Mme LEFEVRE téléphone 0612345678", p);
         Check(r3.IndexOf("LEFEVRE", StringComparison.OrdinalIgnoreCase) < 0, "Pseudo nom accentue remplace");
         Check(r3.IndexOf("0612345678") < 0, "Pseudo tel sans espaces remplace");
 
@@ -851,13 +851,13 @@ static class Tests
             zip.Add("resume.pdf", new byte[] { 0x25, 0x50, 0x46, 0x42 });
             zip.Add("fichiers/scan.stl", new byte[] { 9, 8, 7, 6, 5 });
         }
-        Check(File.Exists(zipPath) && new FileInfo(zipPath).Length > 200, "ZIP : archive creee");
+        Check(File.Exists(zipPath) && new FileInfo(zipPath).Length > 200, "ZIP : archive créée");
         Dictionary<string, byte[]> entries = ZipReader.ReadAll(zipPath);
         CheckEq(entries.Count, 3, "ZIP : 3 entrees relues");
         CheckEq(Encoding.UTF8.GetString(entries["dossier.json"]), "{\"ok\":true}", "ZIP : contenu dossier.json");
         CheckEq(entries["fichiers/scan.stl"].Length, 5, "ZIP : fichier binaire intact");
 
-        // CRC invalide detecte (octet altere dans la zone de donnees de la 1re entree)
+        // CRC invalide detecte (octet altere dans la zone de données de la 1re entree)
         byte[] zipBytes = File.ReadAllBytes(zipPath);
         zipBytes[45] ^= 0xFF;
         File.WriteAllBytes(zipPath + ".bad", zipBytes);
@@ -865,7 +865,7 @@ static class Tests
         try { ZipReader.ReadAll(zipPath + ".bad"); } catch (Exception ex) { crcCaught = ex.Message.Contains("CRC"); }
         Check(crcCaught, "ZIP : CRC invalide detecte");
 
-        // PDF de resume de dossier
+        // PDF de résumé de dossier
         string dir = SetupDir("pdf");
         Vault.CreateNew(dir);
         Store.DataDir = dir;
@@ -889,16 +889,16 @@ static class Tests
         Check(pdfText.StartsWith("%PDF-1.4"), "PDF : en-tete valide");
         Check(pdfText.Contains("%%EOF"), "PDF : fin de document presente");
         Check(pdfText.Contains("Durand"), "PDF : patient present");
-        Check(pdfText.Trim().Length > 3000, "PDF : multi-pages genere (" + pdf.Length + " octets)");
+        Check(pdfText.Trim().Length > 3000, "PDF : multi-pages généré (" + pdf.Length + " octets)");
     }
 
     static void TestThrottle()
     {
-        CheckEq(Auth.ThrottleSeconds(0), 0, "Throttle : 0 echec -> pas de delai");
-        CheckEq(Auth.ThrottleSeconds(4), 0, "Throttle : 4 echecs -> pas de delai");
-        CheckEq(Auth.ThrottleSeconds(5), 2, "Throttle : 5e echec -> 2 s");
-        CheckEq(Auth.ThrottleSeconds(6), 4, "Throttle : 6e echec -> 4 s");
-        CheckEq(Auth.ThrottleSeconds(8), 16, "Throttle : 8e echec -> 16 s");
+        CheckEq(Auth.ThrottleSeconds(0), 0, "Throttle : 0 échec -> pas de delai");
+        CheckEq(Auth.ThrottleSeconds(4), 0, "Throttle : 4 échecs -> pas de delai");
+        CheckEq(Auth.ThrottleSeconds(5), 2, "Throttle : 5e échec -> 2 s");
+        CheckEq(Auth.ThrottleSeconds(6), 4, "Throttle : 6e échec -> 4 s");
+        CheckEq(Auth.ThrottleSeconds(8), 16, "Throttle : 8e échec -> 16 s");
         CheckEq(Auth.ThrottleSeconds(30), 300, "Throttle : plafond 300 s");
 
         // mot de passe : mauvaises tentatives ne deverrouillent jamais
@@ -918,7 +918,7 @@ static class Tests
         Store.CurrentUser = Admin();
         Store.Save();
 
-        byte[] content = Encoding.UTF8.GetBytes("radiographie bidon - donnees binaires 0123456789");
+        byte[] content = Encoding.UTF8.GetBytes("radiographie bidon - données binaires 0123456789");
         PFile f = Store.SaveFile("pat-1", "imaging", "radio.dcm", null, content);
         string path = Store.FilePath(f);
         byte[] onDisk = File.ReadAllBytes(path);
@@ -928,7 +928,7 @@ static class Tests
 
         byte[] read = Store.ReadFileBytes(f);
         Check(read != null && EqualsBytes(read, content), "Fichiers : lecture dechiffree identique");
-        CheckEq(f.SizeBytes, (long)content.Length, "Fichiers : taille d'origine conservee");
+        CheckEq(f.SizeBytes, (long)content.Length, "Fichiers : taille d'origine conservée");
 
         string tmp = Store.MaterializeFile(f);
         Check(File.Exists(tmp) && EqualsBytes(File.ReadAllBytes(tmp), content), "Fichiers : copie temporaire dechiffree");
@@ -943,8 +943,8 @@ static class Tests
         Check(!File.Exists(tmp2), "Fichiers : balayage du repertoire prive (restes de plantage effaces)");
 
         Store.DeleteFile(f);
-        Check(!File.Exists(path) && Store.Data.Files.Count == 0, "Fichiers : suppression securisee (disque + metadonnees)");
-        CheckEq(Store.SweepOrphanFiles().Count, 0, "Fichiers : aucun orphelin apres suppression");
+        Check(!File.Exists(path) && Store.Data.Files.Count == 0, "Fichiers : suppression sécurisée (disque + metadonnees)");
+        CheckEq(Store.SweepOrphanFiles().Count, 0, "Fichiers : aucun orphelin après suppression");
     }
 
     // ------------------------------------------------------------------
@@ -964,10 +964,10 @@ static class Tests
         DateTime tuesday = new DateTime(2024, 1, 2);
 
         Check(BackupEngine.ShouldRun("daily", tuesday, ""), "Planning : quotidienne due chaque jour");
-        Check(!BackupEngine.ShouldRun("daily", tuesday, tuesday.ToString("yyyy-MM-dd")), "Planning : quotidienne deja faite ce jour");
+        Check(!BackupEngine.ShouldRun("daily", tuesday, tuesday.ToString("yyyy-MM-dd")), "Planning : quotidienne déjà faite ce jour");
         Check(BackupEngine.ShouldRun("weekly", monday1st, ""), "Planning : hebdomadaire due le lundi");
         Check(!BackupEngine.ShouldRun("weekly", tuesday, ""), "Planning : hebdomadaire refusee un mardi");
-        Check(!BackupEngine.ShouldRun("weekly", monday1st, monday1st.ToString("yyyy-MM-dd")), "Planning : hebdomadaire deja faite cette semaine");
+        Check(!BackupEngine.ShouldRun("weekly", monday1st, monday1st.ToString("yyyy-MM-dd")), "Planning : hebdomadaire déjà faite cette semaine");
         Check(BackupEngine.ShouldRun("monthly", monday1st, ""), "Planning : mensuelle due le 1er du mois");
         DateTime day2 = new DateTime(2024, 1, 2);
         Check(!BackupEngine.ShouldRun("monthly", day2, ""), "Planning : mensuelle refusee le 2 du mois");
@@ -976,9 +976,9 @@ static class Tests
         Store.Data.Settings.BackupFolder = "";
         BackupEngine.MaybeScheduled(monday1st);
         List<BackupInfo> after = BackupEngine.ListBackups(BackupEngine.TargetFolder());
-        CheckEq(after.FindAll(b => b.Kind == "daily").Count, 1, "Planning : quotidienne creee");
-        CheckEq(after.FindAll(b => b.Kind == "weekly").Count, 1, "Planning : hebdomadaire creee le lundi");
-        CheckEq(after.FindAll(b => b.Kind == "monthly").Count, 1, "Planning : mensuelle creee le 1er");
+        CheckEq(after.FindAll(b => b.Kind == "daily").Count, 1, "Planning : quotidienne créée");
+        CheckEq(after.FindAll(b => b.Kind == "weekly").Count, 1, "Planning : hebdomadaire créée le lundi");
+        CheckEq(after.FindAll(b => b.Kind == "monthly").Count, 1, "Planning : mensuelle créée le 1er");
         CheckEq(Store.Data.Settings.LastDailyBackup, "2024-01-01", "Planning : date quotidienne gravee");
         CheckEq(Store.Data.Settings.LastWeeklyBackup, "2024-01-01", "Planning : date hebdo gravee");
         CheckEq(Store.Data.Settings.LastMonthlyBackup, "2024-01-01", "Planning : date mensuelle gravee");
@@ -1009,12 +1009,12 @@ static class Tests
         Store.Save();
         Check(!Store.WritesBlocked, "Coupure : ecriture normale au depart");
 
-        // le dossier de donnees devient inaccessbile (lecteur inexistant)
+        // le dossier de données devient inaccessbile (lecteur inexistant)
         string ghostDir = "Q:\\\\ToothVibe-manquant";
         Store.DataDir = ghostDir;
         Store.Save();
-        Check(Store.WritesBlocked, "Coupure : bascule en lecture seule apres echec d'ecriture");
-        Check(Store.WritesBlockedReason.Length > 0, "Coupure : raison renseignee");
+        Check(Store.WritesBlocked, "Coupure : bascule en lecture seule après échec d'ecriture");
+        Check(Store.WritesBlockedReason.Length > 0, "Coupure : raison renseignée");
         Check(Store.UiAlerts.Count > 0, "Coupure : message affiche a l'utilisateur");
         bool denied = false;
         try { Patient p = new Patient(); p.Nom = "X"; Store.SavePatient(p); }
@@ -1027,7 +1027,7 @@ static class Tests
         Store.WritesBlockedReason = "";
         Patient ok = new Patient(); ok.Nom = "Retour";
         Store.SavePatient(ok);
-        CheckEq(Store.Data.Patients.Find(x => x.Nom == "Retour").Nom, "Retour", "Coupure : ecriture restauree apres retour du dossier");
+        CheckEq(Store.Data.Patients.Find(x => x.Nom == "Retour").Nom, "Retour", "Coupure : ecriture restauree après retour du dossier");
     }
 
     // ------------------------------------------------------------------
@@ -1074,40 +1074,40 @@ static class Tests
         Store.CurrentUser = null;   // aucune session, comme dans l'assistant
 
         // --- sequence exacte de Finish() ---
-        Store.Data.Settings.RaisonSociale = "Cabinet Premiere Fois";
-        Store.CreateInitialAdmin("dr@test.fr", "Dr Premiere", "MotDePasse123");
-        Store.Audit("install.wizard", "cabinet", "", "Installation terminee - cabinet " + Store.Data.Settings.RaisonSociale);
+        Store.Data.Settings.RaisonSociale = "Cabinet Première Fois";
+        Store.CreateInitialAdmin("dr@test.fr", "Dr Première", "MotDePasse123");
+        Store.Audit("install.wizard", "cabinet", "", "Installation terminée - cabinet " + Store.Data.Settings.RaisonSociale);
         Store.Save();
         BackupEngine.MaybeScheduled(DateTime.Now);
 
-        CheckEq(Store.Data.Users.Count, 1, "Premier admin : un compte cree");
+        CheckEq(Store.Data.Users.Count, 1, "Premier admin : un compte créé");
         User admin = Store.Data.Users[0];
         CheckEq(admin.Role, "admin", "Premier admin : role administrateur");
         CheckEq(admin.Email, "dr@test.fr", "Premier admin : e-mail normalise");
         Check(Store.CurrentUser == admin, "Premier admin : session ouverte");
-        Check(Store.CheckPassword("MotDePasse123", admin.PasswordHash), "Premier admin : mot de passe verifie");
+        Check(Store.CheckPassword("MotDePasse123", admin.PasswordHash), "Premier admin : mot de passe vérifié");
         Check(Store.Data.Audit.Exists(e => e.Action == "install.wizard"), "Premier admin : audit d'installation ecrit");
         int broken;
         Check(Store.VerifyAuditChain(out broken), "Premier admin : chaine d'audit intacte");
-        Check(BackupEngine.ListBackups(BackupEngine.TargetFolder()).Count > 0, "Premier admin : sauvegarde planifiee creee");
+        Check(BackupEngine.ListBackups(BackupEngine.TargetFolder()).Count > 0, "Premier admin : sauvegarde planifiee créée");
 
         // relecture disque : tout est persiste
         Store.Data = new AppData();
         Store.Load();
         CheckEq(Store.Data.Users.Count, 1, "Premier admin : compte persiste sur disque");
-        CheckEq(Store.Data.Settings.RaisonSociale, "Cabinet Premiere Fois", "Premier admin : cabinet persiste");
+        CheckEq(Store.Data.Settings.RaisonSociale, "Cabinet Première Fois", "Premier admin : cabinet persiste");
 
         // refuse des qu'un utilisateur existe (actif...)
         bool refused = false;
         try { Store.CreateInitialAdmin("autre@test.fr", "Autre", "MotDePasse456"); }
         catch (Exception ex) { refused = ex.Message.Contains("premier administrateur"); }
         Check(refused, "Premier admin : refuse des qu'un compte existe");
-        // ... ou desactive
+        // ... ou désactivé
         Store.Data.Users[0].Active = false;
         refused = false;
         try { Store.CreateInitialAdmin("autre@test.fr", "Autre", "MotDePasse456"); }
         catch (Exception ex) { refused = ex.Message.Contains("premier administrateur"); }
-        Check(refused, "Premier admin : refuse meme si le compte existant est desactive");
+        Check(refused, "Premier admin : refuse meme si le compte existant est désactivé");
         Store.Data.Users[0].Active = true;
 
         // mot de passe faible refuse
@@ -1117,7 +1117,7 @@ static class Tests
         try { Store.CreateInitialAdmin("a@test.fr", "Dr A", "court1"); }
         catch (Exception ex) { weak = ex.Message.Contains("faible"); }
         Check(weak, "Premier admin : mot de passe faible refuse");
-        CheckEq(Store.Data.Users.Count, 0, "Premier admin : aucun compte laisse a moitie cree");
+        CheckEq(Store.Data.Users.Count, 0, "Premier admin : aucun compte laisse a moitie créé");
 
         // CreateUser reste protege : sans session, refus (RBAC intact)
         Store.CurrentUser = null;   // l'admin initial ne compte pas ici
@@ -1130,32 +1130,32 @@ static class Tests
     // ------------------------------------------------------------------
     // Non-regression : l'assistant complet de bout en bout, du dossier
     // vierge jusqu'a un cabinet utilisable (cabinet, admin, sauvegarde,
-    // relance, connexion, premiere ecriture).
+    // relance, connexion, première ecriture).
     // ------------------------------------------------------------------
     static void TestWizardRegression()
     {
         // dossier vierge, comme au tout premier lancement du programme
         string dir = SetupDir("wizard");
-        string passphrase = Vault.CreateNew(dir);   // Main() cree le coffre
+        string passphrase = Vault.CreateNew(dir);   // Main() créé le coffre
         Store.DataDir = dir;
         Store.Data = new AppData();
         Store.CurrentUser = null;
 
-        // etape 1 : identite du cabinet (ecritures directes, sans session)
+        // étape 1 : identité du cabinet (ecritures directes, sans session)
         Store.Data.Settings.RaisonSociale = "Cabinet Sourire";
         Store.Data.Settings.Siret = "12345678901234";
         Store.Data.Settings.Email = "contact@cabinet.fr";
-        Store.Data.Settings.Telephone = "01 23 45 67 89";
+        Store.Data.Settings.Téléphone = "01 23 45 67 89";
         Store.Data.Settings.TvaMode = "franchise";
 
-        // etape 2 : compte administrateur (memes validations que l'assistant)
+        // étape 2 : compte administrateur (memes validations que l'assistant)
         string name = "Dr Martin", email = "dr@cabinet.fr", pw = "Radiologie2024";
         Check(Store.PasswordIssue(pw) == null, "Assistant : mot de passe accepte par les regles");
 
-        // etape 3 : code de recuperation affiche puis Finish()
-        Check(passphrase != null && passphrase.Length >= 24, "Assistant : code de recuperation genere");
+        // étape 3 : code de recuperation affiche puis Finish()
+        Check(passphrase != null && passphrase.Length >= 24, "Assistant : code de recuperation généré");
         Store.CreateInitialAdmin(email, name, pw);
-        Store.Audit("install.wizard", "cabinet", "", "Installation terminee - cabinet " + Store.Data.Settings.RaisonSociale);
+        Store.Audit("install.wizard", "cabinet", "", "Installation terminée - cabinet " + Store.Data.Settings.RaisonSociale);
         Store.Save();
         BackupEngine.MaybeScheduled(DateTime.Now);
 
@@ -1166,21 +1166,21 @@ static class Tests
         Store.CurrentUser = null;
         Store.Data = new AppData();
         Store.Load();
-        CheckEq(Store.Data.Users.Count, 1, "Assistant : apres relance, un compte persiste");
+        CheckEq(Store.Data.Users.Count, 1, "Assistant : après relance, un compte persiste");
         User u = Store.Data.Users[0];
         CheckEq(u.DisplayName, "Dr Martin", "Assistant : compte relu");
 
         // LoginForm : mot de passe accepte, faux mot de passe refuse
         string upgraded;
         Check(!Store.CheckPasswordUpgrade("fauxmotdepasse", u.PasswordHash, out upgraded), "Assistant : faux mot de passe refuse");
-        Check(Store.CheckPasswordUpgrade(pw, u.PasswordHash, out upgraded) && upgraded == null, "Assistant : connexion reussie apres relance");
+        Check(Store.CheckPasswordUpgrade(pw, u.PasswordHash, out upgraded) && upgraded == null, "Assistant : connexion reussie après relance");
         Store.CurrentUser = u;
 
-        // le cabinet est utilisable : premiere ecriture patient
+        // le cabinet est utilisable : première ecriture patient
         Patient p = new Patient();
         p.Nom = "Premier"; p.Prenom = "Patient";
         Store.SavePatient(p);
-        CheckEq(Store.Data.Patients.Count, 1, "Assistant : premiere fiche patient creee apres l'installation");
+        CheckEq(Store.Data.Patients.Count, 1, "Assistant : première fiche patient créée après l'installation");
         Check(Store.Data.Audit.Exists(e => e.Action == "patient.create"), "Assistant : evenements d'audit posterieurs enregistres");
     }
 

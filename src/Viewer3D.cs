@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -362,7 +362,7 @@ namespace ToothVibe
         private bool _dragging = false;
         private Point _last;
         private bool _suppressLink = false;
-        private double[] _ptA = null;   // premier point de mesure (espace modele)
+        private double[] _ptA = null;   // premier point de mesure (espace modèle)
         private double[] _ptTmp = null;
 
         public View3D()
@@ -666,9 +666,9 @@ namespace ToothVibe
     }
 
     // ------------------------------------------------------------------
-    // Fenetre visionneuse 3D : un ou deux scans (comparatif).
+    // Fenêtre visionneuse 3D : un ou deux scans (comparatif).
     // ------------------------------------------------------------------
-    public class ScanViewerForm : Form
+    public class ScanViewerForm : TvForm
     {
         private View3D _left, _right;
         private SplitContainer _split;
@@ -793,7 +793,7 @@ namespace ToothVibe
             }
             catch (Exception ex)
             {
-                // ne bloque pas la fenetre : la vue reste vide avec un message
+                // ne bloque pas la fenêtre : la vue reste vide avec un message
                 Ui.Error(this, ex.Message);
             }
             return v;

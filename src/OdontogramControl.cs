@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -8,7 +8,7 @@ using System.Windows.Forms;
 namespace ToothVibe
 {
     // ------------------------------------------------------------------
-    // Odontogramme interactif FDI (charte GDI+, clic, selection).
+    // Odontogramme interactif FDI (charte GDI+, clic, sélection).
     // ------------------------------------------------------------------
     public class ToothHit
     {
@@ -166,8 +166,8 @@ namespace ToothVibe
             {
                 g.DrawLine(mid, ClientSize.Width / 2f, 24, ClientSize.Width / 2f, 540);
             }
-            TextRenderer.DrawText(g, "Droite (cote patient)", new Font("Segoe UI", 7.5f), new Rectangle(4, 78, 100, 30), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.WordBreak);
-            TextRenderer.DrawText(g, "Gauche (cote patient)", new Font("Segoe UI", 7.5f), new Rectangle(ClientSize.Width - 104, 78, 100, 30), Theme.Muted, TextFormatFlags.Right | TextFormatFlags.WordBreak);
+            TextRenderer.DrawText(g, "Droite (côté patient)", new Font("Segoe UI", 7.5f), new Rectangle(4, 78, 100, 30), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.WordBreak);
+            TextRenderer.DrawText(g, "Gauche (côté patient)", new Font("Segoe UI", 7.5f), new Rectangle(ClientSize.Width - 104, 78, 100, 30), Theme.Muted, TextFormatFlags.Right | TextFormatFlags.WordBreak);
 
             foreach (CellGeom c in BuildLayout())
             {
@@ -178,7 +178,7 @@ namespace ToothVibe
                 _hits.Add(hit);
             }
 
-            TextRenderer.DrawText(g, "Vue du praticien - numerotation FDI", new Font("Segoe UI", 8f),
+            TextRenderer.DrawText(g, "Vue du praticien - numérotation FDI", new Font("Segoe UI", 8f),
                 new Rectangle(0, ClientSize.Height - 24, ClientSize.Width, 20), Theme.Muted, TextFormatFlags.HorizontalCenter);
         }
 
@@ -249,7 +249,7 @@ namespace ToothVibe
                 }
             }
 
-            // numero FDI
+            // numéro FDI
             float labelY = c.IsUpper ? r.Y - 8 : r.Bottom + (c.Small ? 14 : 10);
             Font fnt = (c.Fdi == SelectedFdi) ? _fdiBoldFont : _fdiFont;
             Color lc = (c.Fdi == SelectedFdi) ? Theme.Primary : Theme.Muted;
@@ -309,7 +309,7 @@ namespace ToothVibe
     }
 
     // ------------------------------------------------------------------
-    // Panneau lateral : detail d'une dent (faces, caries, actes, imagerie).
+    // Panneau lateral : détail d'une dent (faces, caries, actes, imagerie).
     // ------------------------------------------------------------------
     public class OdontoPanel : Panel
     {
@@ -409,7 +409,7 @@ namespace ToothVibe
             if (fdi <= 0)
             {
                 _title.Text = "—";
-                _sub.Text = "Cliquez sur une dent du schema pour afficher son detail.";
+                _sub.Text = "Cliquez sur une dent du schema pour afficher son détail.";
                 _presence.Visible = false;
                 _faces.Visible = false;
                 _notes.Visible = false;
@@ -482,12 +482,12 @@ namespace ToothVibe
             // actes
             FillList(_actesList, Store.ActesForTooth(p.Id, fdi).Select(a => new MiniItem(a.Libelle, FmtDate(a.Date) + (string.IsNullOrEmpty(a.Surfaces) ? "" : " - faces " + a.Surfaces), true, delegate
             {
-                if (Ui.Confirm(FindForm(), "Supprimer cet acte ?", "L'acte \"" + a.Libelle + "\" sera supprime du dossier. Cette action est journalisee.", true))
+                if (Ui.Confirm(FindForm(), "Supprimer cet acte ?", "L'acte \"" + a.Libelle + "\" sera supprimé du dossier. Cette action est journalisee.", true))
                 {
                     Store.DeleteActe(a);
                     if (OnDataChanged != null) OnDataChanged(p);
                 }
-            })).ToList(), "Aucun acte enregistre sur cette dent.");
+            })).ToList(), "Aucun acte enregistré sur cette dent.");
 
             // fichiers lies
             List<PFile> files = Store.FilesFor(p.Id).Where(f => f.ToothFdi == fdi).ToList();

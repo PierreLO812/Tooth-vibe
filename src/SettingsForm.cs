@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -30,7 +30,7 @@ namespace ToothVibe
             head.Dock = DockStyle.Top;
             head.Height = 52;
             Controls.Add(head);
-            Label title = Ui.Caption("Parametres", true, 16);
+            Label title = Ui.Caption("Paramètrès", true, 16);
             title.Location = new Point(0, 4);
             head.Controls.Add(title);
             FlatButton save = FlatButton.PrimaryBtn("Enregistrer");
@@ -47,12 +47,12 @@ namespace ToothVibe
             flow.BringToFront();
 
             // ---- carte cabinet ----
-            TableLayoutPanel c1 = Card(flow, "Identite du cabinet (affichee sur les devis)", 460, 330);
+            TableLayoutPanel c1 = Card(flow, "Identité du cabinet (affichee sur les devis)", 460, 330);
             _rs = AddInput(c1, "Raison sociale");
             _adr = AddInput(c1, "Adresse");
             _siret = AddInput(c1, "SIRET");
             _mail = AddInput(c1, "E-mail");
-            _tel = AddInput(c1, "Telephone");
+            _tel = AddInput(c1, "Téléphone");
             _tva = Ui.Combo();
             _tva.Items.Add("Franchise en base TVA (micro-entreprise)");
             _tva.Items.Add("TVA applicable");
@@ -66,16 +66,16 @@ namespace ToothVibe
             _mentions.Dock = DockStyle.Fill;
             AddControl(c1, "Mentions libres des devis", _mentions);
 
-            // ---- carte securite ----
-            TableLayoutPanel c2 = Card(flow, "Securite et alertes", 460, 230);
-            _lockMin = AddInput(c2, "Verrouillage auto apres (minutes)");
+            // ---- carte sécurité ----
+            TableLayoutPanel c2 = Card(flow, "Sécurité et alertes", 460, 230);
+            _lockMin = AddInput(c2, "Verrouillage auto après (minutes)");
             _stockDays = AddInput(c2, "Alerte peremption (jours avant)");
             _supportMail = AddInput(c2, "E-mail du support (bouton Aide)");
             FlatButton recovery = FlatButton.SecondaryBtn("Changer la phrase de recuperation...");
             recovery.Height = 30;
             AddControl(c2, "", recovery);
             recovery.Click += delegate { ChangeRecovery(); };
-            Label recHint = Ui.Muted("La phrase de recuperation ouvre le coffre chiffre sur un autre poste Windows (ou apres remplacement du poste). Gardez-la hors du poste, imprimee.");
+            Label recHint = Ui.Muted("La phrase de recuperation ouvre le coffre chiffre sur un autre poste Windows (ou après remplacement du poste). Gardez-la hors du poste, imprimee.");
             recHint.AutoSize = true;
             AddControl(c2, "", recHint);
 
@@ -86,13 +86,13 @@ namespace ToothVibe
             _aiEnabled.AutoSize = true;
             AddControl(c3, "", _aiEnabled);
             _aiUrl = AddInput(c3, "URL du fournisseur (compatible OpenAI)");
-            _aiModel = AddInput(c3, "Modele");
+            _aiModel = AddInput(c3, "Modèle");
             _aiKey = new TextBox();
             _aiKey.UseSystemPasswordChar = true;
             _aiKey.BorderStyle = BorderStyle.FixedSingle;
             _aiKey.Font = new Font("Segoe UI", 10f);
             _aiKey.Dock = DockStyle.Fill;
-            AddControl(c3, "Cle API (chiffree avec la cle du coffre)", _aiKey);
+            AddControl(c3, "Cle API (chiffrée avec la cle du coffre)", _aiKey);
 
             // ---- carte licence ----
             TableLayoutPanel c6 = Card(flow, "Licence et support", 460, 260);
@@ -105,8 +105,8 @@ namespace ToothVibe
             install.Height = 30;
             AddControl(c6, "", install);
             install.Click += delegate { InstallLicense(); };
-            _manifestUrl = AddInput(c6, "URL du manifeste de mise a jour (vide = desactive)");
-            FlatButton upd = FlatButton.SecondaryBtn("Verifier maintenant les mises a jour");
+            _manifestUrl = AddInput(c6, "URL du manifeste de mise a jour (vide = désactivé)");
+            FlatButton upd = FlatButton.SecondaryBtn("Vérifier maintenant les mises a jour");
             upd.Height = 30;
             AddControl(c6, "", upd);
             upd.Click += delegate { CheckForUpdate(true); };
@@ -115,15 +115,15 @@ namespace ToothVibe
             AddControl(c6, "", crash);
             crash.Click += delegate { CrashLog.SendToSupport(FindForm()); };
 
-            // ---- carte donnees / sauvegardes / reseau ----
-            TableLayoutPanel c5 = Card(flow, "Donnees, sauvegardes et reseau", 460, 400);
-            Label dataPath = Ui.Muted("Dossier des donnees chiffrees :\n" + Store.DataDir);
+            // ---- carte données / sauvegardes / réseau ----
+            TableLayoutPanel c5 = Card(flow, "Données, sauvegardes et réseau", 460, 400);
+            Label dataPath = Ui.Muted("Dossier des données chiffrées :\n" + Store.DataDir);
             dataPath.AutoSize = true;
             AddControl(c5, "", dataPath);
             _writerStatus = new Label();
             _writerStatus.AutoSize = true;
             AddControl(c5, "Accès au dossier", _writerStatus);
-            FlatButton move = FlatButton.SecondaryBtn("Changer de dossier de donnees (NAS, D:)...");
+            FlatButton move = FlatButton.SecondaryBtn("Changer de dossier de données (NAS, D:)...");
             move.Height = 30;
             AddControl(c5, "", move);
             move.Click += delegate { MoveData(); };
@@ -141,10 +141,10 @@ namespace ToothVibe
                 {
                     string p = BackupEngine.CreateBackup(BackupEngine.TargetFolder(), "manual");
                     BackupEngine.Rotate(BackupEngine.TargetFolder());
-                    Store.Audit("backup.manual", "cabinet", "", "Sauvegarde chiffree manuelle creee");
+                    Store.Audit("backup.manual", "cabinet", "", "Sauvegarde chiffrée manuelle créée");
                     Store.SaveSettings();
                     RefreshBackupLabel();
-                    Ui.Notify("Sauvegarde chiffree creee.");
+                    Ui.Notify("Sauvegarde chiffrée créée.");
                 }
                 catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
             };
@@ -156,7 +156,7 @@ namespace ToothVibe
             _backupResult.AutoSize = true;
             _backupResult.ForeColor = Theme.Muted;
             AddControl(c5, "Sauvegardes", _backupResult);
-            _retention = AddInput(c5, "Duree de conservation des dossiers (annees, RGPD)");
+            _retention = AddInput(c5, "Durée de conservation des dossiers (annees, RGPD)");
 
             // ---- carte utilisateurs ----
             TableLayoutPanel c4 = Card(flow, "Utilisateurs et roles", 460, 330);
@@ -196,12 +196,12 @@ namespace ToothVibe
             pwBtn.Location = new Point(150, 6);
             pwBtn.Click += delegate
             {
-                if (_users.SelectedRows.Count == 0) { Ui.Notify("Selectionnez d'abord un utilisateur."); return; }
+                if (_users.SelectedRows.Count == 0) { Ui.Notify("Sélectionnez d'abord un utilisateur."); return; }
                 User u = _users.SelectedRows[0].Tag as User;
                 if (u == null) return;
                 using (PasswordPromptDialog d = new PasswordPromptDialog(
                     "Mot de passe de " + u.DisplayName,
-                    "Nouveau mot de passe (12 caracteres minimum, au moins un chiffre) :"))
+                    "Nouveau mot de passe (12 caractères minimum, au moins un chiffre) :"))
                 {
                     if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
                     try
@@ -213,14 +213,14 @@ namespace ToothVibe
                 }
             };
             ub.Controls.Add(pwBtn);
-            FlatButton disBtn = FlatButton.DangerBtn("Desactiver");
+            FlatButton disBtn = FlatButton.DangerBtn("Désactiver");
             disBtn.Location = new Point(262, 6);
             disBtn.Click += delegate
             {
-                if (_users.SelectedRows.Count == 0) { Ui.Notify("Selectionnez d'abord un utilisateur."); return; }
+                if (_users.SelectedRows.Count == 0) { Ui.Notify("Sélectionnez d'abord un utilisateur."); return; }
                 User u = _users.SelectedRows[0].Tag as User;
                 if (u == null) return;
-                if (Ui.Confirm(FindForm(), "Desactiver cet utilisateur ?", u.DisplayName + " ne pourra plus se connecter. L'historique est conserve.", true))
+                if (Ui.Confirm(FindForm(), "Désactiver cet utilisateur ?", u.DisplayName + " ne pourra plus se connecter. L'historique est conserve.", true))
                 {
                     try { Store.DeactivateUser(u); }
                     catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
@@ -229,40 +229,28 @@ namespace ToothVibe
             };
             ub.Controls.Add(disBtn);
             AddControl(c4, "", ub);
-            Label rolesHint = Ui.Muted("Assistante : dossiers, stock, devis - pas d'effacement definitif ni de parametres. Praticien : suivi clinique et effacement RGPD. Administrateur : tout. Les habilitations sont verifiees au niveau des donnees, pas seulement des menus.");
+            Label rolesHint = Ui.Muted("Assistante : dossiers, stock, devis - pas d'effacement definitif ni de paramètrès. Praticien : suivi clinique et effacement RGPD. Administrateur : tout. Les habilitations sont verifiees au niveau des données, pas seulement des menus.");
             rolesHint.AutoSize = true;
             AddControl(c4, "", rolesHint);
 
-            // ---- carte demonstration ----
-            TableLayoutPanel c7 = Card(flow, "Donnees de demonstration", 460, 170);
-            Label demoHint = Ui.Muted("Cree 3 patients fictifs (noms TEST), du stock avec alertes, un devis, une radio et deux scans 3D. Utile pour decouvrir le logiciel ou faire une formation. Les donnees reelles ne sont pas touchees.");
+            // ---- carte maintenance (remise a zero) ----
+            // Les données de demonstration ne font plus partie du parcours
+            // utilisateur : Demo.cs n'est compile que derriere TV_DEMO (tests).
+            TableLayoutPanel c7 = Card(flow, "Maintenance", 460, 170);
+            Label demoHint = Ui.Muted("Remise a zero integrale du dossier de données (patients, fichiers, devis, stock, agenda). Les sauvegardes chiffrées existantes sont conservees : restaurez-en une après si besoin.");
             demoHint.AutoSize = true;
             AddControl(c7, "", demoHint);
-            FlatButton demo = FlatButton.SecondaryBtn("Charger les donnees de demonstration");
-            demo.Height = 30;
-            AddControl(c7, "", demo);
-            demo.Click += delegate
-            {
-                if (!Ui.Confirm(FindForm(), "Charger la demonstration ?", "Les donnees fictives seront ajoutees. Les donnees existantes ne sont pas modifiees."))
-                    return;
-                try
-                {
-                    Demo.Seed();
-                    Ui.Notify("Donnees de demonstration chargees. Ouvrez la liste des patients.");
-                }
-                catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
-            };
             FlatButton wipe = FlatButton.DangerBtn("Tout effacer (remise a zero)");
             wipe.Height = 30;
             AddControl(c7, "", wipe);
             wipe.Click += delegate
             {
-                if (!Ui.ConfirmTyped(FindForm(), "Tout effacer", "TOUTES les donnees (patients, fichiers, devis, stock) seront definitivement effacees de ce poste, de facon securisee.\nAssurez-vous d'avoir une sauvegarde avant de continuer.", "EFFACER"))
+                if (!Ui.ConfirmTyped(FindForm(), "Tout effacer", "TOUTES les données (patients, fichiers, devis, stock) seront definitivement effacees de ce poste, de facon sécurisée.\nAssurez-vous d'avoir une sauvegarde avant de continuer.", "EFFACER"))
                     return;
                 try
                 {
                     Store.WipeAllData();
-                    Ui.Notify("Donnees effacees. Fermez puis rouvrez ToothVibe pour reconfigurer.");
+                    Ui.Notify("Données effacees. Fermez puis rouvrez ToothVibe pour reconfigurer.");
                 }
                 catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
             };
@@ -272,7 +260,7 @@ namespace ToothVibe
 
         private void ChangeRecovery()
         {
-            Form f = new Form();
+            Form f = new TvForm();
             f.Text = "Phrase de recuperation";
             f.Size = new Size(520, 300);
             f.StartPosition = FormStartPosition.CenterParent;
@@ -289,7 +277,7 @@ namespace ToothVibe
 
             TextBox pw1 = Ui.Input(); pw1.UseSystemPasswordChar = true; pw1.Dock = DockStyle.Top;
             TextBox pw2 = Ui.Input(); pw2.UseSystemPasswordChar = true; pw2.Dock = DockStyle.Top;
-            Label l1 = Ui.Caption("Nouvelle phrase (au moins 12 caracteres)", false, 9); l1.ForeColor = Theme.Muted; l1.Dock = DockStyle.Top;
+            Label l1 = Ui.Caption("Nouvelle phrase (24 caractères minimum, comme le code généré)", false, 9); l1.ForeColor = Theme.Muted; l1.Dock = DockStyle.Top;
             Label l2 = Ui.Caption("Confirmation", false, 9); l2.ForeColor = Theme.Muted; l2.Dock = DockStyle.Top;
             f.Controls.Add(pw2);
             f.Controls.Add(l2);
@@ -305,7 +293,7 @@ namespace ToothVibe
                 string phrase = Vault.GeneratePassphrase();
                 pw1.Text = phrase;
                 pw2.Text = phrase;
-                try { Clipboard.SetText(phrase); Ui.Notify("Phrase generee et copiee dans le presse-papiers."); } catch { }
+                try { Clipboard.SetText(phrase); Ui.Notify("Phrase générée et copiee dans le presse-papiers."); } catch { }
             };
             FlatButton ok = FlatButton.PrimaryBtn("Enregistrer la phrase");
             ok.Click += delegate
@@ -317,7 +305,7 @@ namespace ToothVibe
                     Vault.ChangeRecoveryPassphrase(Store.DataDir, pw1.Text);
                     Store.Audit("vault.recovery", "cabinet", "", "Phrase de recuperation du coffre changee");
                     Store.SaveSettings();
-                    Ui.Notify("Phrase de recuperation enregistree.");
+                    Ui.Notify("Phrase de recuperation enregistrée.");
                     f.Close();
                 }
                 catch (Exception ex) { Ui.Error(f, ex.Message); }
@@ -333,7 +321,7 @@ namespace ToothVibe
             using (OpenFileDialog d = new OpenFileDialog())
             {
                 d.Filter = "Fichier de licence ToothVibe|*.tvlic|Tous les fichiers|*.*";
-                d.Title = "Selectionner le fichier de licence fourni par l'editeur";
+                d.Title = "Sélectionner le fichier de licence fourni par l'editeur";
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
                 try
                 {
@@ -363,7 +351,7 @@ namespace ToothVibe
             UpdateCheck.Manifest m = UpdateCheck.Fetch(url);
             if (m == null)
             {
-                if (manual) Ui.Error(FindForm(), "Impossible de verifier les mises a jour (reseau ou manifeste indisponible).");
+                if (manual) Ui.Error(FindForm(), "Impossible de vérifier les mises a jour (réseau ou manifeste indisponible).");
                 return;
             }
             if (UpdateCheck.IsNewer(m.latest, AppVersion.Current))
@@ -371,7 +359,7 @@ namespace ToothVibe
                 DialogResult r = MessageBox.Show(FindForm(),
                     "Une mise a jour est disponible : version " + m.latest + " (vous avez la " + AppVersion.Current + ").\n" +
                     (string.IsNullOrEmpty(m.notes) ? "" : m.notes + "\n\n") +
-                    "Ouvrir la page de telechargement ?",
+                    "Ouvrir la page de téléchargement ?",
                     "ToothVibe - mise a jour", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (r == DialogResult.Yes && !string.IsNullOrEmpty(m.url))
                 {
@@ -380,7 +368,7 @@ namespace ToothVibe
             }
             else if (manual)
             {
-                Ui.Notify("Vous avez deja la derniere version (" + AppVersion.Current + ").");
+                Ui.Notify("Vous avez déjà la dernière version (" + AppVersion.Current + ").");
             }
         }
 
@@ -388,20 +376,20 @@ namespace ToothVibe
         {
             using (FolderBrowserDialog d = new FolderBrowserDialog())
             {
-                d.Description = "Choisissez le dossier des donnees chiffrees (disque local ou reseau \\\\NAS\\ToothVibe).";
+                d.Description = "Choisissez le dossier des données chiffrées (disque local ou réseau \\\\NAS\\ToothVibe).";
                 d.ShowNewFolderButton = true;
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
-                if (!Ui.Confirm(FindForm(), "Deplacer les donnees ?",
-                    "Les donnees chiffrees seront copiees vers :\n" + d.SelectedPath +
-                    "\n\nSur un dossier reseau (NAS), ToothVibe utilise un verrou mono-ecrivain : un seul poste ecrit a la fois." +
+                if (!Ui.Confirm(FindForm(), "Deplacer les données ?",
+                    "Les données chiffrées seront copiees vers :\n" + d.SelectedPath +
+                    "\n\nSur un dossier réseau (NAS), ToothVibe utilise un verrou mono-ecrivain : un seul poste ecrit a la fois." +
                     "\nApres la copie, ToothVibe devra etre relance.", true))
                     return;
                 try
                 {
                     Store.MoveDataFolder(d.SelectedPath);
-                    Store.Audit("data.moved", "cabinet", "", "Dossier de donnees deplace vers " + d.SelectedPath);
+                    Store.Audit("data.moved", "cabinet", "", "Dossier de données déplacé vers " + d.SelectedPath);
                     try { Store.SaveSettings(); } catch { }
-                    Ui.Notify("Donnees deplacees. Fermez puis rouvrez ToothVibe.");
+                    Ui.Notify("Données deplacees. Fermez puis rouvrez ToothVibe.");
                     RefreshWriterStatus();
                 }
                 catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
@@ -416,7 +404,7 @@ namespace ToothVibe
                 Ui.Notify("Aucune sauvegarde trouvee dans " + BackupEngine.TargetFolder());
                 return;
             }
-            Form f = new Form();
+            Form f = new TvForm();
             f.Text = "Restaurer une sauvegarde";
             f.Size = new Size(640, 380);
             f.StartPosition = FormStartPosition.CenterParent;
@@ -425,7 +413,7 @@ namespace ToothVibe
             f.Font = new Font("Segoe UI", 9.5f);
             f.BackColor = Theme.Bg;
 
-            Label warn = Ui.Muted("La restauration remplace les donnees actuelles par le contenu de la sauvegarde choisie (apres verification d'integrite et creation d'une sauvegarde de securite).");
+            Label warn = Ui.Muted("La restauration remplace les données actuelles par le contenu de la sauvegarde choisie (après vérification d'integrite et création d'une sauvegarde de sécurité).");
             warn.Dock = DockStyle.Top;
             warn.Height = 44;
             warn.Padding = new Padding(14, 12, 14, 0);
@@ -456,10 +444,10 @@ namespace ToothVibe
             FlatButton ok = FlatButton.DangerBtn("Restaurer cette sauvegarde");
             ok.Click += delegate
             {
-                if (grid.SelectedRows.Count == 0) { Ui.Notify("Selectionnez une sauvegarde."); return; }
+                if (grid.SelectedRows.Count == 0) { Ui.Notify("Sélectionnez une sauvegarde."); return; }
                 int idx = grid.SelectedRows[0].Index;
                 if (!Ui.ConfirmTyped(f, "Confirmer la restauration",
-                    "Les donnees actuelles seront remplacees par la sauvegarde du " + list[idx].Date.ToString("dd/MM/yyyy HH:mm") + ".\nToothVibe devra ensuite etre relance.",
+                    "Les données actuelles seront remplacees par la sauvegarde du " + list[idx].Date.ToString("dd/MM/yyyy HH:mm") + ".\nToothVibe devra ensuite etre relance.",
                     "RESTAURER"))
                     return;
                 try
@@ -467,7 +455,7 @@ namespace ToothVibe
                     BackupEngine.Restore(list[idx].Path);
                     Store.Audit("data.restored", "cabinet", "", "Restauration depuis " + list[idx].Path);
                     try { Store.SaveSettings(); } catch { }
-                    Ui.Notify("Sauvegarde restauree et verifiee. Fermez puis rouvrez ToothVibe.");
+                    Ui.Notify("Sauvegarde restauree et vérifiée. Fermez puis rouvrez ToothVibe.");
                     f.Close();
                 }
                 catch (Exception ex) { Ui.Error(f, ex.Message); }
@@ -483,7 +471,7 @@ namespace ToothVibe
             int daily = list.Count(b => b.Kind == "daily");
             int weekly = list.Count(b => b.Kind == "weekly");
             int monthly = list.Count(b => b.Kind == "monthly");
-            _backupResult.Text = list.Count + " archive(s) chiffree(s) dans " + BackupEngine.TargetFolder() +
+            _backupResult.Text = list.Count + " archive(s) chiffrée(s) dans " + BackupEngine.TargetFolder() +
                 "\nRotation : 7 quotidiennes, 4 hebdomadaires, 12 mensuelles. Actuel : " + daily + " q / " + weekly + " h / " + monthly + " m.";
         }
 
@@ -563,7 +551,7 @@ namespace ToothVibe
             _adr.Text = s.Adresse;
             _siret.Text = s.Siret;
             _mail.Text = s.Email;
-            _tel.Text = s.Telephone;
+            _tel.Text = s.Téléphone;
             _tva.SelectedIndex = s.TvaMode == "tva" ? 1 : 0;
             _taux.Text = s.TauxTva.ToString("0.#");
             _mentions.Text = s.MentionsDevis;
@@ -607,7 +595,7 @@ namespace ToothVibe
             s.Adresse = _adr.Text.Trim();
             s.Siret = _siret.Text.Trim();
             s.Email = _mail.Text.Trim();
-            s.Telephone = _tel.Text.Trim();
+            s.Téléphone = _tel.Text.Trim();
             s.TvaMode = _tva.SelectedIndex == 1 ? "tva" : "franchise";
             double taux;
             if (!double.TryParse(_taux.Text.Replace(",", "."), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out taux)) taux = 20;
@@ -630,15 +618,15 @@ namespace ToothVibe
             int ry;
             if (!int.TryParse(_retention.Text, out ry) || ry < 1) ry = 10;
             s.RetentionYears = ry;
-            Store.Audit("settings.update", "cabinet", "", "Parametres mis a jour");
+            Store.Audit("settings.update", "cabinet", "", "Paramètrès mis a jour");
             Store.SaveSettings();
-            Ui.Notify("Parametres enregistres.");
+            Ui.Notify("Paramètrès enregistres.");
         }
     }
 
     // ------------------------------------------------------------------
     // Registre RGPD (admin) : integrite du journal d'audit, evenements
-    // de consentement / export / effacement, duree de conservation.
+    // de consentement / export / effacement, durée de conservation.
     // ------------------------------------------------------------------
     public class RgpdPage : Panel
     {
@@ -659,7 +647,7 @@ namespace ToothVibe
             Label title = Ui.Caption("Registre RGPD", true, 16);
             title.Location = new Point(0, 4);
             head.Controls.Add(title);
-            FlatButton check = FlatButton.PrimaryBtn("Verifier l'integrite du journal");
+            FlatButton check = FlatButton.PrimaryBtn("Vérifier l'integrite du journal");
             check.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             head.Resize += delegate { check.Location = new Point(head.Width - 250, 8); };
             check.Width = 235;
@@ -667,8 +655,8 @@ namespace ToothVibe
             head.Controls.Add(check);
 
             Label intro = Ui.Muted(
-                "Registre des traitements RGPD : consentements accordes et retires, exports de dossiers, effacements (droit a l'oubli) et evenements de securite. " +
-                "Duree de conservation conseillee : " + Store.Data.Settings.RetentionYears + " ans (parametrable).");
+                "Registre des traitements RGPD : consentements accordes et retires, exports de dossiers, effacements (droit a l'oubli) et evenements de sécurité. " +
+                "Durée de conservation conseillee : " + Store.Data.Settings.RetentionYears + " ans (parametrable).");
             intro.Dock = DockStyle.Top;
             intro.Padding = new Padding(0, 4, 0, 4);
             intro.Height = 40;
@@ -678,7 +666,7 @@ namespace ToothVibe
             _integrity.Dock = DockStyle.Top;
             _integrity.Height = 26;
             _integrity.ForeColor = Theme.Muted;
-            _integrity.Text = "Journal d'audit : chaine d'empreintes SHA-256 - cliquez sur Verifier pour controler l'integralite.";
+            _integrity.Text = "Journal d'audit : chaine d'empreintes SHA-256 - cliquez sur Vérifier pour controler l'integralite.";
             Controls.Add(_integrity);
 
             _grid = new DataGridView();
@@ -702,7 +690,7 @@ namespace ToothVibe
             _grid.Columns.Add("date", "Date");
             _grid.Columns.Add("user", "Utilisateur");
             _grid.Columns.Add("action", "Evenement");
-            _grid.Columns.Add("detail", "Detail");
+            _grid.Columns.Add("détail", "Détail");
             Controls.Add(_grid);
             _grid.BringToFront();
 
@@ -719,7 +707,7 @@ namespace ToothVibe
                 {
                     _integrity.Text = "Journal d'audit INTEGRE : " + Store.Data.Audit.Count + " entrees verifiees, chaine d'empreintes conforme.";
                     _integrity.ForeColor = Theme.Ok;
-                    Ui.Notify("Integrite du journal verifiee : conforme.");
+                    Ui.Notify("Integrite du journal vérifiée : conforme.");
                 }
                 else
                 {
@@ -750,7 +738,7 @@ namespace ToothVibe
         }
     }
 
-    public class NewUserDialog : Form
+    public class NewUserDialog : TvForm
     {
         public NewUserDialog()
         {
@@ -791,7 +779,7 @@ namespace ToothVibe
             }
             Controls.Add(t);
 
-            Label hint = Ui.Muted("Role assistante : dossiers, stock, fournisseurs, devis - pas d'effacement definitif, pas de parametres.\nRole praticien : tout le suivi clinique et l'effacement RGPD.\nRole administrateur : tout, y compris parametres et utilisateurs.\nLes interdits sont verifies par la couche de donnees, pas seulement par les menus.");
+            Label hint = Ui.Muted("Role assistante : dossiers, stock, fournisseurs, devis - pas d'effacement definitif, pas de paramètrès.\nRole praticien : tout le suivi clinique et l'effacement RGPD.\nRole administrateur : tout, y compris paramètrès et utilisateurs.\nLes interdits sont verifies par la couche de données, pas seulement par les menus.");
             hint.Dock = DockStyle.Top;
             hint.Height = 66;
             Controls.Add(hint);
@@ -799,7 +787,7 @@ namespace ToothVibe
             FlowLayoutRow row = new FlowLayoutRow(this);
             FlatButton cancel = FlatButton.SecondaryBtn("Annuler");
             cancel.Click += delegate { Close(); };
-            FlatButton ok = FlatButton.PrimaryBtn("Creer le compte");
+            FlatButton ok = FlatButton.PrimaryBtn("Créer le compte");
             ok.Click += delegate
             {
                 if (string.IsNullOrEmpty(name.Text.Trim()) || string.IsNullOrEmpty(mail.Text.Trim()))
@@ -813,7 +801,7 @@ namespace ToothVibe
                 try
                 {
                     Store.CreateUser(mail.Text, name.Text, roleKey, pw.Text);
-                    Ui.Notify("Compte cree.");
+                    Ui.Notify("Compte créé.");
                     Close();
                 }
                 catch (Exception ex) { Ui.Error(this, ex.Message); }
@@ -825,7 +813,7 @@ namespace ToothVibe
 
     // Saisie d'un nouveau mot de passe : champs MASQUES + confirmation.
     // Le mot de passe n'est jamais affiche en clair (plus de AskText).
-    public class PasswordPromptDialog : Form
+    public class PasswordPromptDialog : TvForm
     {
         private TextBox _pw1;
         private TextBox _pw2;
