@@ -523,6 +523,7 @@ namespace ToothVibe
         private Label _patientLabel, _conflicts;
         private Patient _patient;
         private ListBox _history;
+        private string _statusReason = "";
 
         public ApptDialog(Appointment a, bool isNew)
         {
@@ -654,6 +655,22 @@ namespace ToothVibe
             string[] statuses = new string[] { "prevu", "confirme", "arrive", "en_salle", "en_soins", "termine", "absent", "excuse", "annule", "reporte" };
             foreach (string s in statuses) _status.Items.Add(AgendaPage.StatusLabel(s));
             AddField(t, 1, 3, "Statut", _status);
+            _statusReason = _a != null ? _a.CancelReason : "";
+            _status.SelectedIndexChanged += delegate
+            {
+                // motif obligatoire pour annuler / absenter : demande a la
+                // selection, verifie aussi par le Store a l'enregistrement.
+                string st = statuses[Math.Max(0, _status.SelectedIndex)];
+                if (st == "absent" || st == "annule" || st == "excuse" || st == "reporte")
+                {
+                    if (string.IsNullOrEmpty((_statusReason ?? "").Trim()))
+                    {
+                        string r = ImagingViewerForm.AskText(this, "Motif obligatoire",
+                            "Motif d'annulation / d'absence (tracé dans le journal) :");
+                        if (!string.IsNullOrEmpty(r)) _statusReason = r.Trim();
+                    }
+                }
+            };
 
             _notes = new TextBox();
             _notes.Multiline = true;
@@ -834,6 +851,7 @@ namespace ToothVibe
             _a.Start = _date.Value.Date.AddHours((int)_hour.Value).AddMinutes((int)_minute.Value).ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
             _a.DurationMin = (int)_duration.Value;
             _a.Status = new string[] { "prevu", "confirme", "arrive", "en_salle", "en_soins", "termine", "absent", "excuse", "annule", "reporte" }[_status.SelectedIndex];
+            _a.CancelReason = (_statusReason ?? "").Trim();
             _a.Notes = _notes.Text.Trim();
             _a.ContactName = _patient == null ? _contactName.Text.Trim() : "";
             _a.ContactPhone = _patient == null ? _contactPhone.Text.Trim() : "";

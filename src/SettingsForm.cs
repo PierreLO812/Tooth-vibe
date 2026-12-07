@@ -472,7 +472,15 @@ namespace ToothVibe
                 try
                 {
                     BackupEngine.Restore(list[idx].Path);
-                    Store.Audit("data.restored", "cabinet", "", "Restauration depuis " + list[idx].Path);
+                    // RECHARGER l'état restauré AVANT toute écriture : sinon
+                    // l'audit réenregistrerait les données d'avant restauration
+                    // et écraserait la sauvegarde restaurée.
+                    if (Store.ReloadFromDisk())
+                    {
+                        Store.EnsureAgendaDefaults();
+                        if (Store.CurrentUser != null)
+                            Store.Audit("data.restored", "cabinet", "", "Restauration depuis " + list[idx].Path);
+                    }
                     try { Store.SaveSettings(); } catch { }
                     Ui.Notify("Sauvegarde restauree et vérifiée. Fermez puis rouvrez ToothVibe.");
                     f.Close();

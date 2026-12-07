@@ -253,6 +253,25 @@ namespace ToothVibe
         public MainForm()
         {
             TvApp.Instance = this;
+            // Base mise a jour depuis une version anterieure : rappel du
+            // regime TVA a verifier (le choix reste a l'expert-comptable).
+            Shown += delegate
+            {
+                if (Store.UpgradedFromOlder > 0)
+                {
+                    Store.UpgradedFromOlder = 0;
+                    MessageBox.Show(this,
+                        "Vos données viennent d'être mises à jour (format v3).\n\n" +
+                        "Vérifiez le régime TVA dans Paramètres :\n" +
+                        "- « Exonéré de TVA, art. 261-4-1° du CGI » : actes médicaux (le plus courant en cabinet dentaire),\n" +
+                        "- « Franchise en base TVA, art. 293 B du CGI » : micro-entreprise,\n" +
+                        "- « TVA applicable ».\n\n" +
+                        "La mention imprimée sur les devis et factures est modifiable dans les Paramètres.\n" +
+                        "Faites valider ce choix par votre expert-comptable.",
+                        "ToothVibe - mise à jour des données",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            };
             Text = "ToothVibe - " + Store.Data.Settings.RaisonSociale;
             MinimumSize = new Size(1180, 720);
             StartPosition = FormStartPosition.CenterScreen;

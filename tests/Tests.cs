@@ -310,7 +310,7 @@ static class Tests
         Check(!File.Exists(Path.Combine(dir, "data.json")), "Migration : fichier clair supprimé");
         Check(File.Exists(Path.Combine(dir, Store.ContainerName)), "Migration : conteneur chiffre créé");
         Check(Store.Data.Patients.Count == 1 && Store.Data.Patients[0].Nom == "Bernard", "Migration : données conservees");
-        CheckEq(Store.Data.Version, 2, "Migration : version passe a 2");
+        CheckEq(Store.Data.Version, 3, "Migration : version du conteneur passee a 3");
         Check(Store.UiAlerts.Count == 0, "Migration : aucune erreur");
 
         byte[] stored = File.ReadAllBytes(Path.Combine(filesDir, "legacy-f1.txt"));
@@ -2004,11 +2004,11 @@ static class Tests
         Letter l = new Letter();
         l.PatientId = p.Id; l.Titre = "Attestation de soins"; l.Kind = "attestation";
         l.Body = "Je soussigné(e) Dr Test atteste que Léa Marchand a bénéficié de soins dentaires.";
-        l.Signataire = "Dr Test";
+        l.Signataire = "Admin Test";   // admin du cabinet : signataire valide
         Store.SaveLetter(l);
         List<Letter> letters = Store.LettersFor(p.Id);
-        Check(letters.Count == 1 && letters[0].Signataire == "Dr Test",
-            "Courrier : signataire praticien enregistré (jamais l'assistante connectée)");
+        Check(letters.Count == 1 && letters[0].Signataire == "Admin Test",
+            "Courrier : signataire praticien (ou admin) contrôlé puis enregistré tel quel");
         Check(letters[0].PFileId.Length > 0, "Courrier : copie archivée chiffrée dans les Documents du patient");
 
         // ---- ordonnances : RPPS du prescripteur figé, assistante refusee ----
@@ -2219,6 +2219,103 @@ static class Tests
         long size2 = new FileInfo(Store.ContainerPath).Length;
         CheckEq(size2, size1, "Verrou NAS : le conteneur n'est PAS écrasé par le poste réveillé");
         NasLock.Release();
+        Store.WritesBlocked = false;
+        Store.WritesBlockedReason = "";
+
+        // ---- v1.1.2 : signataire d'attestation contrôlé par le Store ----
+        Letter att = new Letter();
+        att.PatientId = pid; att.Titre = "Attestation refusée"; att.Kind = "attestation";
+        att.Body = "Je soussigné(e) Aide Soignante atteste...";
+        att.Signataire = "Aide Soignante";
+        bool attRefused = false;
+        try { Store.SaveLetter(att); } catch (Exception) { attRefused = true; }
+        Check(attRefused, "Attestation : signataire non praticien refusé (couche données)");
+
+        // ---- v1.1.2 : ordonnance sans RPPS refusée ----
+        User pratNoRpps = PraticienUser("prat-norpps", "Dr Sansrpps");
+        Store.Data.Users.Add(pratNoRpps);
+        Store.CurrentUser = pratNoRpps;
+        bool rxNoRpps = false;
+        try
+        {
+            Prescription rx3 = new Prescription();
+            rx3.PatientId = pid;
+            rx3.Lines.Add(new RxLine { Medicament = "X" });
+            Store.SavePrescription(rx3);
+        }
+        catch (Exception ex) { rxNoRpps = ex.Message.Contains("RPPS"); }
+        Check(rxNoRpps, "Ordonnance : RPPS du prescripteur obligatoire");
+        Store.CurrentUser = Admin();
+
+        // ---- v1.1.2 : motif obligatoire pour absent/annulé ----
+        Appointment live = Store.GetAppt(ap.Id);
+        Appointment absentTry = Store.CloneAppt(live);
+        absentTry.Status = "absent";
+        absentTry.CancelReason = "";
+        bool absentRefused = false;
+        try { Store.SaveAppointment(absentTry, false, null); }
+        catch (Exception ex) { absentRefused = ex.Message.ToLowerInvariant().Contains("motif"); }
+        Check(absentRefused, "Rendez-vous : statut « absent » sans motif refusé (fenêtre d'édition)");
+        absentTry.CancelReason = "non présenté";
+        Store.SaveAppointment(absentTry, false, null);
+        CheckEq(Store.GetAppt(ap.Id).Status, "absent", "Rendez-vous : motif fourni, statut appliqué");
+        Appointment st = Store.GetAppt(ap.Id);
+        bool setStatusRefused = false;
+        try { Store.SetApptStatus(st, "annule", ""); }
+        catch (Exception) { setStatusRefused = true; }
+        Check(setStatusRefused && st.Status == "absent",
+            "Statut : refus sans motif, objet inchangé en mémoire (vérification avant assignation)");
+
+        // ---- v1.1.2 : restauration depuis Paramètres (rechargement) ----
+        int countBefore = Store.Data.Patients.Count;
+        string bkp = BackupEngine.CreateBackup(BackupEngine.TargetFolder(), "test-restore");
+        Patient extra = new Patient();
+        extra.Nom = "Restore"; extra.Prenom = "Test";
+        Store.SavePatient(extra);
+        BackupEngine.Restore(bkp);
+        Check(Store.ReloadFromDisk(), "Restauration : conteneur restauré puis rechargé");
+        CheckEq(Store.Data.Patients.Count, countBefore,
+            "Restauration : l'état restauré est bien en place (plus écrasé par l'audit)");
+
+        // ---- v1.1.2 : antidatage refusé, année du numéro = année de la pièce ----
+        Invoice invNow = new Invoice();
+        invNow.PatientId = p3.Id; invNow.Date = DateTime.Now.ToString("yyyy-MM-dd");
+        List<InvoiceLine> ln = new List<InvoiceLine>();
+        ln.Add(new InvoiceLine { Libelle = "Soin", Qte = 1, PrixUnitaireHt = 60, TvaTaux = -1 });
+        Store.SaveInvoiceDraft(invNow, ln);
+        Store.IssueInvoice(invNow);
+        string yearNow = DateTime.Now.Year.ToString();
+        CheckEq(invNow.Number, "FA-" + yearNow + "-00001", "Facturation : numéro FA-année de la date de la pièce");
+        Invoice backdated = new Invoice();
+        backdated.PatientId = p3.Id; backdated.Date = DateTime.Now.AddDays(-10).ToString("yyyy-MM-dd");
+        List<InvoiceLine> bl = new List<InvoiceLine>();
+        bl.Add(new InvoiceLine { Libelle = "Soin ancien", Qte = 1, PrixUnitaireHt = 30, TvaTaux = -1 });
+        Store.SaveInvoiceDraft(backdated, bl);
+        bool backdateRefused = false;
+        try { Store.IssueInvoice(backdated); }
+        catch (Exception ex) { backdateRefused = ex.Message.Contains("antidatage"); }
+        Check(backdateRefused && backdated.Number.Length == 0, "Facturation : antidatage refusé");
+        CheckEq(Store.PatientBalance(p3.Id), QuoteMath.Round2(invNow.TotalTtc),
+            "Facturation : le solde patient ignore les brouillons non émis");
+
+        // ---- v1.1.2 : garde-fou de version (conteneur plus récent) ----
+        Store.Save();
+        byte[] boxed2 = File.ReadAllBytes(Store.ContainerPath);
+        byte[] plain2;
+        Check(AesBox.TryDecrypt(Vault.MasterKey, boxed2, out plain2), "Version : conteneur déchiffré pour le test");
+        string jNew = Encoding.UTF8.GetString(plain2).Replace("\"Version\":3", "\"Version\":99");
+        File.WriteAllBytes(Store.ContainerPath, AesBox.Encrypt(Vault.MasterKey, Encoding.UTF8.GetBytes(jNew)));
+        Store.Data = new AppData();
+        Store.WritesBlocked = false;
+        Store.WritesBlockedReason = "";
+        Store.CurrentUser = Admin();
+        Check(Store.ReloadFromDisk(), "Version : conteneur plus récent chargé (lecture)");
+        Check(Store.WritesBlocked, "Version : conteneur plus récent = écriture interdite");
+        long sizeV1 = new FileInfo(Store.ContainerPath).Length;
+        Store.WritesBlocked = false;   // contourner la bascule : le Store doit quand même refuser
+        Store.Save();
+        CheckEq(new FileInfo(Store.ContainerPath).Length, sizeV1,
+            "Version : un conteneur plus récent n'est jamais réécrit par une version antérieure");
         Store.WritesBlocked = false;
         Store.WritesBlockedReason = "";
     }

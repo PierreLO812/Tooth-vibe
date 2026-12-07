@@ -6,8 +6,8 @@ rem
 rem  Usage          : build.cmd
 rem  Resultat       : dist\ToothVibe.exe, dist\ToothVibe.Tests.exe
 rem
-rem  Outils editeur (facultatifs, hors depot public) : si le dossier
-rem  private-tools\ existe, le generateur de licences y est compile.
+rem  Outils editeur locaux (facultatifs, hors depot public) : si le dossier
+rem  private-tools\ existe, les outils internes de l'editeur y sont compiles.
 rem
 rem  Signature de code (facultative) : si la variable d'environnement
 rem  TV_SIGN_CERT pointe vers un certificat .pfx (mot de passe dans

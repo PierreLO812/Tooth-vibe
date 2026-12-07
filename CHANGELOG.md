@@ -1,19 +1,68 @@
 # Changelog
 
+## 1.1.2 — Corrigé après review
+
+### Sécurité et confidentialité
+- **Historique git entièrement purgé du générateur de licences** : les
+  fichiers `tools/Keygen.cs`, `tools/keygen.rsp`, `tools/Keygen.exe` et
+  `tools/verify-license-pair.ps1` sont retirés de **tous** les commits,
+  branches et tags (réécriture complète + push forcé, tags v1.0.x
+  supprimés et releases associées retirées). La vérification par l'API
+  GitHub confirme l'absence de ces fichiers sur toutes les branches.
+  La clé privée de signature n'a jamais été archivée dans le dépôt.
+  *(Précision par rapport à la 1.1.1 : le retrait n'était alors effectif
+  que sur `main`, pas sur l'historique ni les tags.)*
+- **Motifs obligatoires** : impossible de passer un rendez-vous en
+  « absent », « annulé », « excusé » ou « reporté » sans saisir un motif ;
+  il est historisé dans l'audit et visible dans l'historique.
+- **Factures** : un brouillon sans numéro ne compte plus dans le solde
+  patient ni dans les relances ; refus d'**antidatage** (date antérieure
+  à la dernière facture émise) et de postdatage ; l'année du numéro
+  suit la date de la pièce ; le numéro RB d'un acompte n'est consommé
+  qu'après validation complète.
+
+### Intégrité des données
+- **Garde-fou de version** : le conteneur de données passe en **version 3**.
+  Si un poste ouvre une base produite par une version **plus récente**,
+  il refuse d'écrire (mode lecture seule, message clair, alerte) au lieu
+  de risquer une corruption. En NAS multi-poste, mettez à jour **tous
+  les postes en même temps**.
+- **Restauration réparée** : « Restaurer » dans Paramètres recharge
+  désormais la base restaurée (plus d'écrasement de la sauvegarde
+  restaurée par les réglages en cours).
+
+### Ordonnances et courriers
+- **Ordonnance** : le RPPS du praticien est **obligatoire** (message
+  d'aide si absent) ; la date de naissance du patient est imprimée en
+  jj/MM/aaaa. « Enregistrer » seul n'imprime plus rien : les boutons
+  impriment uniquement après enregistrement.
+- **Signataire** : un courrier de type attestation / certificat /
+  consentement ne peut plus être enregistré au nom d'un praticien par
+  une assistante — le signataire choisi doit être un praticien (ou
+  administrateur) **actif** ; le changement de signataire remplace bien
+  l'ancien nom dans le corps du courrier.
+
+### Divers
+- **CSV** : en-têtes et colonnes sans accents dans l'export.
+- **Fériés** : le nettoyage des doublons ne supprime que les fériés
+  générés automatiquement, jamais les fermetures saisies manuellement.
+- **Paramètres du praticien** : l'audit est écrit **avant** la
+  sauvegarde, même en cas d'échec d'écriture.
+- **Fenêtre de rendez-vous** : le praticien de l'ancien créneau est
+  vérifié avant déplacement vers un autre praticien.
+
 ## 1.1.1 — Correctifs de blocage et durcissement
 
 ### Corrections critiques
 - **Téléphones des patients** : le champ avait été renommé avec accent en
   1.1.0 (« Téléphone »), ce qui vidait les numéros à l'ouverture d'une base
   1.0.x et les effaçait définitivement au premier enregistrement. Le champ
-  redevient « Telephone » (clé JSON 1.0.x, jamais d'accent), et les rares
-  bases sauvegardées pendant la fenêtre 1.1.0 sont relues sans perte
-  (clé accentuée convertie à la volée à chaque lecture). Testé dans les
-  deux sens.
-- **Générateur de licences retiré du dépôt public** : `private-tools/` est
-  supprimé du dépôt **et de tout l'historique git** (réécriture + push
-  forcé). L'outil reste chez l'éditeur, hors livraison. La clé privée de
-  signature n'a jamais été archivée dans le dépôt.
+  redevient « Telephone » (clé JSON 1.0.x, jamais d'accent). Les numéros
+  saisis pendant la fenêtre 1.1.0 sont convertis à la volée à chaque
+  lecture. **Limite** : une base 1.0.x ouverte puis enregistrée par la
+  1.1.0 a perdu les numéros d'origine — ils ne sont pas récupérables par
+  simple mise à jour ; restaurez une archive 1.0.x (sauvegarde
+  automatique) puis laissez la 1.1.1+ relire les données.
 - **Fenêtre de rendez-vous** : le dialogue travaille désormais sur une
   **copie** — « Fermer » ne modifie plus le rendez-vous réel (et plus rien
   ne peut être persisté sans passer par l'audit). Les déplacements
@@ -34,9 +83,9 @@
 - Les **brouillons ne sont plus des dettes** : seules les factures émises
   (numérotées) alimentent la liste des débiteurs ; une relance est
   impossible sans facture émise impayée.
-- **Pas d'antidatage ni de postdatage** : date de facture et date de
-  règlement refusées dans le futur (l'émission se fait au jour réel) ;
-  les mois clôturés restent bloqués.
+- **Postdatage refusé** : date de facture et date de règlement refusées
+  dans le futur (l'émission se fait au jour réel) ; les mois clôturés
+  restent bloqués. *(Le refus d'antidatage n'a été ajouté qu'en 1.1.2.)*
 - **Devis : arithmétique décimale** (alignée sur les factures) — plus
   aucune dérive d'un centime (2 × 45,505 = 91,01 HT, TVA 18,20).
 

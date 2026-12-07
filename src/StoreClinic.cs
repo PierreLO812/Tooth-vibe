@@ -28,6 +28,16 @@ namespace ToothVibe
         {
             EnsureCan("letter.write");
             EnsureClinicLists();
+            // Attestations, certificats et consentements : le signataire doit
+            // etre un praticien (ou administrateur) actif du cabinet — jamais
+            // le compte connecte si c'est une assistante.
+            if ((l.Kind == "attestation" || l.Kind == "certificat" || l.Kind == "consentement") &&
+                !(Data.Users ?? new List<User>()).Exists(u => u.Active &&
+                    (u.Role == "praticien" || u.Role == "admin") &&
+                    u.DisplayName == (l.Signataire ?? "").Trim()))
+            {
+                throw new Exception("Le signataire d'une attestation ou d'un certificat doit être un praticien (ou l'administrateur) du cabinet : indiquez-le en haut de l'éditeur.");
+            }
             bool isNew = string.IsNullOrEmpty(l.Id);
             if (isNew)
             {
@@ -66,13 +76,18 @@ namespace ToothVibe
             if (rx.Lines == null || rx.Lines.Count == 0) throw new Exception("Ajoutez au moins un médicament.");
             foreach (RxLine l in rx.Lines)
                 if ((l.Medicament ?? "").Trim().Length == 0) throw new Exception("Chaque ligne doit nommer un médicament.");
+            // RPPS obligatoire : une ordonnance sans prescripteur identifiable
+            // n'a aucune valeur ; à saisir dans Paramètres > Utilisateurs.
+            if (isNew && string.IsNullOrEmpty((CurrentUser != null ? (CurrentUser.Rpps ?? "") : "").Trim()))
+                throw new Exception("Votre numéro RPPS est obligatoire sur une ordonnance.\n" +
+                    "Renseignez-le dans Paramètres > Utilisateurs (bouton « N° RPPS »).");
             if (isNew)
             {
                 rx.Id = NewId();
                 if (rx.Date.Length == 0) rx.Date = Today();
                 rx.CreatedAt = NowISO();
                 rx.CreatedBy = CurrentUser != null ? CurrentUser.DisplayName : "";
-                rx.PrescriberRpps = CurrentUser != null ? (CurrentUser.Rpps ?? "") : "";
+                rx.PrescriberRpps = CurrentUser != null ? (CurrentUser.Rpps ?? "").Trim() : "";
                 Data.Prescriptions.Add(rx);
             }
             Audit(isNew ? "rx.create" : "rx.update", "prescription", rx.Id,

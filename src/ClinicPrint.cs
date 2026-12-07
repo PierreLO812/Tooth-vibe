@@ -16,6 +16,17 @@ namespace ToothVibe
     // ------------------------------------------------------------------
     public static class RxPrinter
     {
+        // Date affichable : yyyy-MM-dd -> jj/MM/yyyy (tel quel si non parsable).
+        private static string PrettyDate(string iso)
+        {
+            DateTime d;
+            if (DateTime.TryParseExact((iso ?? "").Trim(), "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out d))
+                return d.ToString("dd/MM/yyyy");
+            return iso;
+        }
+
         public static void Print(IWin32Window owner, Prescription rx, Patient p)
         {
             Print(owner, rx, p, false);
@@ -60,7 +71,7 @@ namespace ToothVibe
                         y += 16;
                         if (p != null && !string.IsNullOrEmpty(p.DateNaissance))
                         {
-                            g.DrawString("Né(e) le : " + p.DateNaissance, sF, mut, left, y);
+                            g.DrawString("Né(e) le : " + PrettyDate(p.DateNaissance), sF, mut, left, y);
                             y += 16;
                         }
                         y += 4;
@@ -91,7 +102,7 @@ namespace ToothVibe
                         y += 16;
                         if (p != null && !string.IsNullOrEmpty(p.DateNaissance))
                         {
-                            g.DrawString("Né(e) le : " + p.DateNaissance, sF, mut, left, y);
+                            g.DrawString("Né(e) le : " + PrettyDate(p.DateNaissance), sF, mut, left, y);
                             y += 16;
                         }
                         y += 16;

@@ -88,11 +88,14 @@ namespace ToothVibe
                 }
             }
             // Nettoyage des doublons crees par les versions <= 1.1.0 : au plus
-            // une fermeture "journee entiere, tout le cabinet" par date.
+            // une fermeture "journee entiere, tout le cabinet" par date. Les
+            // fermetures saisies a la main (sans « (jour ferie) ») ne sont
+            // JAMAIS supprimees : seul un doublon genere disparait.
             for (int i = Data.Closures.Count - 1; i >= 0; i--)
             {
                 Closure c = Data.Closures[i];
                 if (c.PraticienId != "" || !c.AllDay) continue;
+                if ((c.Libelle ?? "").IndexOf("(jour ferie)", StringComparison.Ordinal) < 0) continue;
                 if (Data.Closures.Exists(x => x != c && x.Date == c.Date && x.PraticienId == "" && x.AllDay))
                 {
                     Data.Closures.RemoveAt(i);
@@ -294,7 +297,16 @@ namespace ToothVibe
             {
                 Appointment old = GetAppt(a.Id);
                 if (old == null) throw new Exception("Rendez-vous introuvable.");
+                // Le périmètre se vérifie sur l'ANCIEN praticien aussi : un
+                // praticien ne peut pas se réattribuer le rendez-vous d'un
+                // confrère (sauf autorisation d'écriture croisée).
+                EnsureAgendaScope(old.PraticienId);
                 if (old.Status == "termine" && a.Status != "termine") throw new Exception("Un rendez-vous termine n'est plus modifiable.");
+                // motif obligatoire pour annuler/absenter depuis la fenetre :
+                // verifie AVANT tout enregistrement de changement.
+                if ((a.Status == "absent" || a.Status == "annule" || a.Status == "excuse" || a.Status == "reporte") &&
+                    a.Status != old.Status && string.IsNullOrEmpty((a.CancelReason ?? "").Trim()))
+                    throw new Exception("Un motif est obligatoire pour annuler ou marquer absent (saisi à l'ouverture de la fenêtre).");
                 // Detection des changements PUIS application : l'appelant
                 // transmet une copie de travail, l'objet stocke n'est modifie
                 // qu'ici, sous audit et sous sauvegarde.
@@ -399,15 +411,18 @@ namespace ToothVibe
             if (a.Status == "termine") throw new Exception("Un rendez-vous termine n'est plus modifiable.");
             string[] allowed = new string[] { "prevu", "confirme", "arrive", "en_salle", "en_soins", "termine", "absent", "excuse", "annule", "reporte" };
             if (Array.IndexOf(allowed, status) < 0) throw new Exception("Statut inconnu : " + status);
-            RecordApptChange(a, "Status", a.Status, status);
-            string old = a.Status;
-            a.Status = status;
+            // TOUTES les verifications AVANT toute assignation : une
+            // exception ne doit jamais laisser l'objet modifie en memoire.
             if (status == "absent" || status == "annule" || status == "excuse" || status == "reporte")
             {
                 if (string.IsNullOrEmpty((reason ?? "").Trim()))
                     throw new Exception("Un motif est obligatoire pour annuler ou marquer absent.");
-                a.CancelReason = reason.Trim();
             }
+            RecordApptChange(a, "Status", a.Status, status);
+            string old = a.Status;
+            a.Status = status;
+            if (status == "absent" || status == "annule" || status == "excuse" || status == "reporte")
+                a.CancelReason = reason.Trim();
             a.UpdatedAt = NowISO();
             Audit("appt.status", "appointment", a.Id,
                 "Statut " + old + " -> " + status + (string.IsNullOrEmpty(a.CancelReason) ? "" : " (motif : " + a.CancelReason + ")"),
@@ -749,6 +764,19 @@ namespace ToothVibe
                 User cur = CurrentUser;
                 Data = loaded;
                 CurrentUser = cur != null ? Data.Users.FirstOrDefault(u => u.Id == cur.Id) : null;
+                if (Data.Version > ContainerVersion)
+                {
+                    WritesBlocked = true;
+                    WritesBlockedReason = "conteneur écrit par une version plus récente de ToothVibe";
+                    Alert("Ces données ont été écrites par une version plus récente de ToothVibe.\n\n" +
+                        "Ce poste passe en LECTURE SEULE : mettez à jour l'application sur ce poste\n" +
+                        "avant toute modification, puis fermez et rouvrez ToothVibe.");
+                }
+                else if (Data.Version < ContainerVersion)
+                {
+                    UpgradedFromOlder = Data.Version < 1 ? 1 : Data.Version;
+                    Data.Version = ContainerVersion;
+                }
                 return true;
             }
             catch { return false; }

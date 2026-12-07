@@ -13,9 +13,12 @@ using System.Web.Script.Serialization;
 namespace ToothVibe
 {
     // Racine des données persistees (serialisees en JSON puis chiffrées).
+    // Version du conteneur : 3 depuis la v1.1.2 (garde-fou de versions
+    // melangees sur un NAS : un conteneur plus recent que le logiciel
+    // interdit toute ecriture).
     public class AppData
     {
-        public int Version = 2;
+        public int Version = Store.ContainerVersion;
         public Settings Settings = new Settings();
         public List<User> Users = new List<User>();
         public List<Patient> Patients = new List<Patient>();
@@ -112,9 +115,18 @@ namespace ToothVibe
     // restant une seule classe verifiee par les tests.
     public static partial class Store
     {
+        // Version du format du conteneur chiffre. Un conteneur plus recent
+        // que le logiciel = lecture seule stricte (NAS, versions melangees).
+        public const int ContainerVersion = 3;
+
         public static AppData Data;
         public static User CurrentUser;
         public static string DataDir;
+
+        // Strictement positif apres ouverture d'un conteneur plus ancien
+        // (valeur = version rencontree) : l'interface peut prevenir
+        // l'utilisateur (ex. verifier le regime TVA apres mise a jour).
+        public static int UpgradedFromOlder = 0;
 
         // Vrai lorsque data.tvdb ET data.tvdb.bak sont illisibles alors que
         // des archives de sauvegarde existent : l'application ne doit PAS
@@ -315,7 +327,20 @@ namespace ToothVibe
                 AppData loaded = _json.Deserialize<AppData>(FixLegacyJson(Encoding.UTF8.GetString(plain)));
                 if (loaded == null) return false;
                 Data = loaded;
-                if (Data.Version < 2) Data.Version = 2;
+                if (Data.Version > ContainerVersion)
+                {
+                    WritesBlocked = true;
+                    WritesBlockedReason = "conteneur écrit par une version plus récente de ToothVibe";
+                    Alert("Ces données ont été écrites par une version plus récente de ToothVibe.\n\n" +
+                        "Ce poste passe en LECTURE SEULE : mettez à jour l'application sur ce poste\n" +
+                        "avant toute modification, puis fermez et rouvrez ToothVibe.");
+                    return true;
+                }
+                if (Data.Version < ContainerVersion)
+                {
+                    UpgradedFromOlder = Data.Version < 1 ? 1 : Data.Version;
+                    Data.Version = ContainerVersion;
+                }
                 return true;
             }
             catch { return false; }
@@ -331,7 +356,8 @@ namespace ToothVibe
                 AppData loaded = _json.Deserialize<AppData>(FixLegacyJson(text));
                 if (loaded == null) throw new Exception("JSON illisible.");
                 Data = loaded;
-                Data.Version = 2;
+                Data.Version = ContainerVersion;
+                UpgradedFromOlder = 2;   // data.json v1 : l'utilisateur est venu d'une 1.0.x
                 ChainAudit(null);   // habilite la chaine sur l'historique existant
                 EncryptLegacyFiles();
                 EnsureAgendaDefaults();   // un dossier v1.0.x obtient les listes agenda
@@ -438,6 +464,9 @@ namespace ToothVibe
             }
             if (LicenseState.ReadOnly) return;
             if (!Vault.Unlocked) return;
+            // Garde-fou versions melangees : jamais d'ecriture sur un
+            // conteneur plus recent que ce logiciel.
+            if (Data != null && Data.Version > ContainerVersion) return;
             // FastJsonWriter (accesseurs compiles) : JavaScriptSerializer demande
             // ~2 s sur un cabinet charge (40 000 rendez-vous) pour le meme JSON.
             string json = FastJsonWriter.Serialize(Data);
@@ -759,8 +788,8 @@ namespace ToothVibe
             EnsureCan("user.manage");
             if (u == null) throw new Exception("Aucun utilisateur sélectionné.");
             u.Rpps = (rpps ?? "").Trim();
-            Save();
             Audit("user.rpps", "user", u.Id, "Numéro RPPS de " + u.DisplayName + " renseigné/modifié");
+            Save();
         }
 
         public static bool IsAdmin() { return CurrentUser != null && CurrentUser.Role == "admin"; }

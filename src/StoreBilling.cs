@@ -261,10 +261,11 @@ namespace ToothVibe
 
         // ---------------- A3 : factures ----------------
 
-        public static string NextInvoiceNumber(string prefix)
+        // Numero sequentiel : FA-<annee de la piece>-00001. L'annee est celle
+        // de la date de la piece (facture) ou du jour (avoir, remise).
+        public static string NextInvoiceNumber(string prefix, int year)
         {
             EnsureBillingLists();
-            int year = DateTime.Now.Year;
             string key = prefix + year;
             int n;
             if (!Data.Seq.TryGetValue(key, out n)) n = 0;
@@ -322,10 +323,21 @@ namespace ToothVibe
                 throw new Exception("Cette facture est déjà émise (numéro " + inv.Number + ") : elle est immuable.");
             if (inv.Date.Length == 0) inv.Date = Today();
             // pas d'antidatage ni de postdatage : la date d'une facture emise
-            // est le jour de l'emission (les mois clôturés sont déjà bloqués).
+            // est le jour de l'emission, jamais avant la derniere facture
+            // emise (les mois clôturés restent bloqués).
             if (string.Compare(inv.Date, Today(), StringComparison.Ordinal) > 0)
                 throw new Exception("La date de la facture ne peut pas être dans le futur.");
-            inv.Number = NextInvoiceNumber("FA");
+            string latestIssued = "";
+            foreach (Invoice i in Data.Invoices)
+                if (i.Number.Length > 0 && string.Compare(i.Date, latestIssued, StringComparison.Ordinal) > 0)
+                    latestIssued = i.Date;
+            if (latestIssued.Length > 0 && string.Compare(inv.Date, latestIssued, StringComparison.Ordinal) < 0)
+                throw new Exception("La date de la facture ne peut pas précéder la dernière facture émise (" +
+                    latestIssued + ") : pas d'antidatage.");
+            DateTime invDate;
+            int invYear = DateTime.TryParseExact(inv.Date, "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out invDate) ? invDate.Year : DateTime.Now.Year;
+            inv.Number = NextInvoiceNumber("FA", invYear);
             inv.Status = "emise";
             Patient pat = GetPatient(inv.PatientId);
             if (pat != null) inv.PatientName = pat.FullName();
@@ -349,7 +361,7 @@ namespace ToothVibe
             note.Id = NewId();
             note.PatientId = inv.PatientId;
             note.PatientName = inv.PatientName;
-            note.Number = NextInvoiceNumber("AV");
+            note.Number = NextInvoiceNumber("AV", DateTime.Now.Year);
             note.InvoiceId = inv.Id;
             note.Date = Today();
             note.MontantTtc = QuoteMath.Round2(montantTtc);
@@ -397,14 +409,15 @@ namespace ToothVibe
             return QuoteMath.Round2(inv.TotalTtc - PaidTotal(inv.Id) - CreditTotal(inv.Id));
         }
 
-        // Solde global du patient : factures - reglements (toutes affectations
-        // confondues, acomptes inclus) - avoirs. Juste au centime.
+        // Solde global du patient : factures EMISES - reglements (toutes
+        // affectations confondues, acomptes inclus) - avoirs. Juste au
+        // centime. Les brouillons (non emis) ne sont pas des dettes.
         public static double PatientBalance(string patientId)
         {
             EnsureBillingLists();
             double sum = 0;
             foreach (Invoice i in Data.Invoices)
-                if (i.PatientId == patientId) sum += i.TotalTtc;
+                if (i.PatientId == patientId && i.Number.Length > 0) sum += i.TotalTtc;
             foreach (Payment p in Data.Payments)
                 if (!p.Voided && p.PatientId == patientId) sum -= p.Montant;
             foreach (CreditNote c in Data.CreditNotes)
@@ -556,24 +569,31 @@ namespace ToothVibe
         {
             EnsureBillingLists();
             EnsureCan("pay.write");
-            if (payments == null || payments.Count == 0) throw new Exception("Sélectionnez au moins un règlement.");
             BankDeposit d = new BankDeposit();
             d.Id = NewId();
-            d.Number = NextInvoiceNumber("RB");
+            // validation AVANT le numero : un refus ne doit pas consommer
+            // la sequence RB.
+            if (payments == null || payments.Count == 0) throw new Exception("Sélectionnez au moins un règlement.");
+            List<Payment> depositable = new List<Payment>();
+            foreach (Payment p in payments)
+            {
+                if (p.Voided || p.DepositId.Length > 0) continue;
+                depositable.Add(p);
+            }
+            if (depositable.Count == 0) throw new Exception("Aucun règlement remisable dans la sélection.");
+            d.Number = NextInvoiceNumber("RB", DateTime.Now.Year);
             d.Date = Today();
             d.Mode = mode;
             d.CreatedBy = CurrentUser != null ? CurrentUser.DisplayName : "";
             d.CreatedAt = NowISO();
             double total = 0;
-            foreach (Payment p in payments)
+            foreach (Payment p in depositable)
             {
-                if (p.Voided || p.DepositId.Length > 0) continue;
                 p.DepositId = d.Id;
                 d.PaymentIds.Add(p.Id);
                 total += p.Montant;
             }
             d.Total = QuoteMath.Round2(total);
-            if (d.PaymentIds.Count == 0) throw new Exception("Aucun règlement remisable dans la sélection.");
             Data.Deposits.Add(d);
             Audit("deposit.create", "deposit", d.Id,
                 "Remise en banque " + d.Number + " (" + d.Mode + ") : " + d.Total.ToString("0.00") + " EUR sur " + d.PaymentIds.Count + " règlement(s)");

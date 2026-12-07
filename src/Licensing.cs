@@ -163,8 +163,8 @@ namespace ToothVibe
     }
 
     // Vérification RSA-SHA256 des licences. La cle publique est integree au
-    // logiciel ; la cle privee de signature n'existe que chez l'editeur
-    // (outil tools/Keygen, jamais livre dans l'application).
+    // logiciel ; la cle privee de signature n'existe que chez l'editeur,
+    // hors de l'application et hors de ce depot.
     public static class LicenseCrypto
     {
         // Cle publique de signature (la cle privee reste chez l'editeur).
@@ -252,6 +252,6 @@ namespace ToothVibe
 
     public static class AppVersion
     {
-        public const string Current = "1.1.1";
+        public const string Current = "1.1.2";
     }
 }

@@ -158,7 +158,8 @@ namespace ToothVibe
                 else if (lines[0].Contains(",")) sep = ',';
                 else if (lines[0].Contains("\t")) sep = '\t';
 
-                // en-tete ?
+                // en-tete ? Les accents sont normalises : « telephone »
+                // (notice 1.0.x) et « téléphone » sont tous deux acceptes.
                 string[] header = SplitCsv(lines[0], sep);
                 Dictionary<string, int> map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 bool hasHeader = header.Length > 0 && header.Any(h => h.Trim().ToLowerInvariant().Contains("nom"));
@@ -166,17 +167,18 @@ namespace ToothVibe
                 {
                     for (int i = 0; i < header.Length; i++)
                     {
-                        string key = header[i].Trim().ToLowerInvariant().Normalize().TrimStart('\uFEFF');
+                        string key = Pseudonymizer.StripAccents(header[i].Trim().ToLowerInvariant()).TrimStart('\uFEFF');
                         map[key] = i;
                     }
                 }
-                string[] cols = new string[] { "nom", "prenom", "date_naissance", "téléphone", "email", "adresse" };
+                string[] cols = new string[] { "nom", "prenom", "date_naissance", "telephone", "email", "adresse" };
                 foreach (string col in cols)
                 {
                     if (!map.ContainsKey(col))
                     {
                         Ui.Error(FindForm(), "Colonne manquante dans l'en-tete : \"" + col + "\".\n" +
-                            "Colonnes attendues : nom;prenom;date_naissance;téléphone;email;adresse");
+                            "Colonnes attendues : nom;prenom;date_naissance;telephone;email;adresse\n" +
+                            "(les accents de l'en-tete sont ignorés : « téléphone » et « prénom » conviennent)");
                         return;
                     }
                 }
@@ -207,7 +209,7 @@ namespace ToothVibe
                                 throw new Exception("date de naissance invalide : \"" + raw + "\"");
                             p.DateNaissance = dob.ToString("yyyy-MM-dd");
                         }
-                        p.Telephone = get("téléphone");
+                        p.Telephone = get("telephone");
                         p.Email = get("email");
                         p.Adresse = get("adresse");
                         Store.SavePatient(p);

@@ -43,18 +43,29 @@ namespace ToothVibe
                 dup++;
             }
 
+            // Premiere passe : collecter uniquement les entrees disponibles
+            // sur disque (un fichier absent ne doit jamais fausser le compteur
+            // d'entetes, sinon l'archive serait illisible a la restauration).
+            List<string> names = new List<string>();
+            List<byte[]> blobs = new List<byte[]>();
+            names.Add("data");
+            blobs.Add(File.ReadAllBytes(Store.ContainerPath));
+            foreach (ToothVibe.PFile f in (Store.Data.Files ?? new List<ToothVibe.PFile>()))
+            {
+                string fp = Store.FilePath(f);
+                if (File.Exists(fp))
+                {
+                    names.Add("files/" + f.StorageKey);
+                    blobs.Add(File.ReadAllBytes(fp));
+                }
+            }
+
             MemoryStream plain = new MemoryStream();
             using (BinaryWriter w = new BinaryWriter(plain))
             {
                 w.Write(new byte[] { (byte)'T', (byte)'V', (byte)'A', (byte)'R', (byte)'C', (byte)'H', (byte)'1' });
-                int count = 1 + (Store.Data.Files != null ? Store.Data.Files.Count : 0);
-                w.Write(count);
-                WriteEntry(w, "data", File.ReadAllBytes(Store.ContainerPath));
-                foreach (ToothVibe.PFile f in Store.Data.Files)
-                {
-                    string fp = Store.FilePath(f);
-                    if (File.Exists(fp)) WriteEntry(w, "files/" + f.StorageKey, File.ReadAllBytes(fp));
-                }
+                w.Write(names.Count);
+                for (int i = 0; i < names.Count; i++) WriteEntry(w, names[i], blobs[i]);
             }
             byte[] boxed = AesBox.Encrypt(Vault.MasterKey, plain.ToArray());
             Store.AtomicWrite(path, boxed);

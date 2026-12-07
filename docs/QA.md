@@ -1,7 +1,7 @@
-# QA — liste de contrôle de livraison ToothVibe 1.1.1
+# QA — liste de contrôle de livraison ToothVibe 1.1.2
 
 Chaque livraison exécute cette liste. Résultats ci-dessous : exécution réelle
-du 07/12, v1.1.1 (machine de build, Windows, .NET Framework 4 in-box,
+du 07/12, v1.1.2 (machine de build, Windows, .NET Framework 4 in-box,
 compilateur csc).
 
 ## 1. Compilation
@@ -18,7 +18,7 @@ compilateur csc).
 | # | Point de contrôle | Résultat |
 |---|---|---|
 | 2.1 | `dist\ToothVibe.Tests.exe` : code de sortie = 0 | PASS |
-| 2.2 | Total : **447 PASS / 0 FAIL** (rapport `toothvibe_selftest.txt`) | PASS |
+| 2.2 | Total : **461 PASS / 0 FAIL** (rapport `toothvibe_selftest.txt`) | PASS |
 | 2.3 | Chiffrement : aller-retour, IV aléatoire, falsification (chiffre, MAC, troncature), mauvaise clé, 1 Mo | PASS |
 | 2.4 | PBKDF2 : vecteurs RFC (c=1, 2, 4096) conformes à une implémentation de référence, format de stockage, re-hash des anciens hashs | PASS |
 | 2.5 | Coffre : DPAPI + phrase de récupération, changement de phrase, secrets | PASS |
@@ -48,8 +48,12 @@ compilateur csc).
 | 2.29 | Facturation : brouillon ≠ dette, relance impossible sans facture émise impayée, date future refusée (facture et règlement) | PASS |
 | 2.30 | Verrou NAS : poste en veille dont le verrou est repris → lecture seule, conteneur intact | PASS |
 | 2.31 | Comptes : RPPS enregistré à la création, modifiable par l'admin | PASS |
+| 2.32 | **Restauration (v1.1.2)** : sauvegarde créée, patient ajouté puis archivé, `Restore` + `ReloadFromDisk` → le patient restauré est présent, le patient ajouté après l'archive est absent (l'ordre Paramètres réparé ne réécrit plus la base restaurée) | PASS |
+| 2.33 | **Facturation (v1.1.2)** : brouillon sans numéro exclu du solde et des relances ; **antidatage refusé** (date antérieure à la dernière facture émise, message « antidatage ») ; numéro FA-année-séquence suivant la date de la pièce | PASS |
+| 2.34 | **Garde-fou de version (v1.1.2)** : conteneur falsifié `Version:99` → `WritesBlocked` + alerte, `Save()` no-op même en forçant ; migration depuis 1.0.x → conteneur **version 3** | PASS |
+| 2.35 | **Ordonnances/courriers (v1.1.2)** : signataire assistante refusé pour attestation/certificat/consentement (Store) ; praticien sans RPPS refusé à la création d'ordonnance ; statut absent/annulé/excusable/reporté sans motif refusé (objet inchangé), accepté avec motif ; migration : signataire du courrier de test relu comme praticien actif | PASS |
 
-## 3. Test de fumée de l'exécutable réel (`tools\smoke-migration.ps1`, v1.1.1)
+## 3. Test de fumée de l'exécutable réel (`tools\smoke-migration.ps1`, v1.1.2)
 
 | # | Point de contrôle | Résultat |
 |---|---|---|
@@ -58,7 +62,7 @@ compilateur csc).
 | 3.3 | Fichier v1 en clair chiffré en place (magic TV1) | PASS |
 | 3.4 | Nettoyage `%APPDATA%\ToothVibe` après test (première utilisation propre pour l'utilisateur) | PASS |
 
-## 3b. Smoke test de l'assistant réel (`tools\smoke-wizard.ps1`, v1.1.1)
+## 3b. Smoke test de l'assistant réel (`tools\smoke-wizard.ps1`, v1.1.2)
 
 | # | Point de contrôle | Résultat |
 |---|---|---|
@@ -75,8 +79,8 @@ compilateur csc).
 
 | # | Point de contrôle | Résultat |
 |---|---|---|
-| 4.1 | Outil éditeur local `private-tools\verify-license-pair.ps1` (**hors dépôt public depuis la v1.1.1**) : licence signée par la clé privée locale, vérifiée par la clé publique intégrée | PASS — LICENSE-VERIFY-OK |
-| 4.2 | `toothvibe-license-private.xml` absent du dépôt (`.gitignore`) ; **aucun fichier de `private-tools/` suivi par git ni présent dans l'historique** (réécriture vérifiée) | PASS |
+| 4.1 | Outil éditeur local `private-tools\verify-license-pair.ps1` (**hors dépôt public : retiré de main en v1.1.1, de tout l'historique en v1.1.2**) : licence signée par la clé privée locale, vérifiée par la clé publique intégrée | PASS — LICENSE-VERIFY-OK |
+| 4.2 | `toothvibe-license-private.xml` absent du dépôt (`.gitignore`) ; **aucun fichier de `private-tools/` suivi par git ni présent dans l'historique** (réécriture complète : tools/Keygen.cs 404 sur toutes les branches et tags via l'API GitHub) | PASS |
 
 ## 5. Vérifications non automatisables sans interaction
 

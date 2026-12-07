@@ -210,6 +210,17 @@ namespace ToothVibe
             int si = _signataire.Items.IndexOf(wantSign);
             if (si < 0 && _signataire.Items.Count > 0) si = 0;   // assistante : premier praticien
             _signataire.SelectedIndex = si;
+            // Changer le signataire met a jour le corps du courrier (le nom
+            // de l'ancien signataire est remplace) sans toucher au reste.
+            string prevSign = _signataire.Text;
+            _signataire.SelectedIndexChanged += delegate
+            {
+                string nowSign = _signataire.Text;
+                if (prevSign.Trim().Length > 0 && nowSign.Trim().Length > 0 &&
+                    _body.Text.Contains(prevSign))
+                    _body.Text = _body.Text.Replace(prevSign, nowSign);
+                prevSign = nowSign;
+            };
             ComboBox tpl = Ui.Combo();
             tpl.Dock = DockStyle.Fill;
             tpl.Items.Add("- à partir de rien -");
@@ -465,19 +476,38 @@ namespace ToothVibe
             FlatButton closeBtn = FlatButton.SecondaryBtn("Fermer");
             closeBtn.Click += delegate { Close(); };
             FlatButton addBtn = FlatButton.SecondaryBtn("Ajouter une ligne");
-            FlatButton printBtn = FlatButton.SecondaryBtn("Imprimer (ordonnance)");
-            FlatButton bizoneBtn = FlatButton.SecondaryBtn("Imprimer (deux volets)");
-            FlatButton saveBtn = FlatButton.PrimaryBtn("Enregistrer et imprimer");
+            // Toute impression ENREGISTRE d'abord l'ordonnance : jamais de
+            // pièce imprimée sans trace dans le dossier, ni sans RPPS
+            // (vérifié dans SavePrescription).
+            FlatButton printBtn = FlatButton.SecondaryBtn("Enregistrer et imprimer");
+            FlatButton bizoneBtn = FlatButton.SecondaryBtn("Enregistrer et imprimer (deux volets)");
+            FlatButton saveBtn = FlatButton.PrimaryBtn("Enregistrer");
             addBtn.Click += delegate { AddLine(); };
             printBtn.Click += delegate
             {
                 if (!Valid()) return;
-                RxPrinter.Print(this, Build(), _patient);
+                try
+                {
+                    Prescription rx = Build();
+                    Store.SavePrescription(rx);
+                    RxPrinter.Print(this, rx, _patient);
+                    DialogResult = DialogResult.OK;
+                    Close();
+                }
+                catch (Exception ex) { Ui.Error(this, ex.Message); }
             };
             bizoneBtn.Click += delegate
             {
                 if (!Valid()) return;
-                RxPrinter.Print(this, Build(), _patient, true);
+                try
+                {
+                    Prescription rx = Build();
+                    Store.SavePrescription(rx);
+                    RxPrinter.Print(this, rx, _patient, true);
+                    DialogResult = DialogResult.OK;
+                    Close();
+                }
+                catch (Exception ex) { Ui.Error(this, ex.Message); }
             };
             saveBtn.Click += delegate
             {
@@ -486,7 +516,6 @@ namespace ToothVibe
                 {
                     Prescription rx = Build();
                     Store.SavePrescription(rx);
-                    RxPrinter.Print(this, rx, _patient);
                     Ui.Notify("Ordonnance enregistrée dans le dossier (chiffrée).");
                     DialogResult = DialogResult.OK;
                     Close();

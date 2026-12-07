@@ -63,6 +63,22 @@ automatiques, licences hors ligne.
 | Montants | Les devis passent aussi en **décimal** (même règle que les factures) ; le stockage des champs reste en `double` **arrondi au centime à chaque écriture** (round-trip JSON exact via `R`) — une refonte complète en `decimal` typé est reportée à la v1.2 avec migration |
 | Jours fériés | Dédoublonnage sur (date + cabinet + journée entière) + **nettoyage automatique** des doublons créés par les versions ≤ 1.1.0 |
 
+## Décisions ajoutées en v1.1.2
+
+| Sujet | Approche v1.1.2 (raison) |
+|---|---|
+| Purge git | `tools/Keygen.cs`, `tools/keygen.rsp`, `tools/Keygen.exe` et `tools/verify-license-pair.ps1` sont retirés de **tout l'historique** (réécriture + push forcé des branches main/v1.1.0/v1.1.1, suppression des tags v1.0.x et releases associées). L'outil vit dans `private-tools/` local, gitignoré. La clé privée n'a jamais été archivée |
+| Version conteneur | `ContainerVersion = 3`. Un conteneur **plus récent** que le binaire déclenche `WritesBlocked` + alerte (jamais de réécriture) ; `UpgradedFromOlder` déclenche une invite de vérification du régime TVA après migration. En NAS : mettre à jour tous les postes en même temps |
+| Restauration | « Restaurer » recharge le conteneur restauré (`ReloadFromDisk` + réinitialisation des valeurs par défaut de l'agenda) **avant** toute sauvegarde de réglages — l'ancien ordre écrasait la base restaurée |
+| Antidatage facture | `IssueInvoice` refuse une date antérieure à la dernière facture **émise** (brouillons exclus) ; le numéro `NextInvoiceNumber` prend l'année de la pièce ; le numéro RB d'un acompte n'est consommé qu'après validation |
+| Brouillons | Une facture sans numéro n'entre ni dans le solde patient (`PatientBalance`) ni dans les relances |
+| Motif de statut RDV | `SaveAppointment` refuse absent/annulé/excuse/reporte sans `CancelReason` ; motif vérifié avant assignation dans `SetApptStatus` |
+| RPPS obligatoire | `SavePrescription` refuse une création sans RPPS praticien (message d'aide) ; les boutons d'impression passent par l'enregistrement — plus d'ordonnance imprimée non enregistrée |
+| Signataire (Store) | Attestation/certificat/consentement : le signataire doit être un praticien ou admin **actif** (match `DisplayName`), sinon l'enregistrement est refusé ; le changement de signataire remplace l'ancien nom dans le corps |
+| Audit | `SaveUserRpps` écrit l'audit **avant** la sauvegarde ; `SaveAppointment` vérifie le périmètre praticien de l'ancien créneau en plus du nouveau |
+| CSV | En-têtes et colonnes sans accents (`Pseudonymizer.StripAccents`) |
+| Fériés (cleanup) | Le nettoyage ne supprime que les fermetures étiquetées « (jour ferie) » — les fermetures manuelles sont préservées |
+
 ## Pièges d'implémentation notables (utile au mainteneur)
 
 1. **C# 5 uniquement** : pas d'interpolation de chaînes ni de `nameof` ; les
