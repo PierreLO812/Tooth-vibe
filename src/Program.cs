@@ -44,7 +44,7 @@ namespace ToothVibe
                 MessageBox.Show(
                     "Le dossier de données est en cours d'utilisation par un autre poste (" + lockReason + ").\n\n" +
                     "ToothVibe s'ouvre en LECTURE SEULE : vos données sont accessibles mais les modifications ne seront pas enregistrees.\n" +
-                    "Fermez ToothVibe sur l'autre poste, puis utilisez Paramètrès pour reprendre la main.",
+                    "Fermez ToothVibe sur l'autre poste, puis utilisez Paramètres pour reprendre la main.",
                     "ToothVibe - lecture seule", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
 
@@ -86,7 +86,7 @@ namespace ToothVibe
                 DialogResult r = MessageBox.Show(
                     "La période d'essai est terminée et aucune licence valide n'est installee.\n\n" +
                     "ToothVibe s'ouvre en LECTURE SEULE : vos données restent accessibles et exportables.\n" +
-                    "Pour ecrire a nouveau, installez une licence (Paramètrès > Licence et support).\n\n" +
+                    "Pour ecrire a nouveau, installez une licence (Paramètres > Licence et support).\n\n" +
                     "Ouvrir quand meme ?",
                     "ToothVibe - licence", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (r == DialogResult.No) return;
@@ -95,7 +95,7 @@ namespace ToothVibe
             {
                 MessageBox.Show(LicenseState.StatusText() + ".\n\n" +
                     (LicenseState.Mode == "grace"
-                        ? "Pensez a renouveler votre licence (Paramètrès > Licence et support) pour conserver l'accès en ecriture."
+                        ? "Pensez a renouveler votre licence (Paramètres > Licence et support) pour conserver l'accès en ecriture."
                         : "Toutes les fonctions sont accessibles pendant l'essai."),
                     "ToothVibe - licence", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }

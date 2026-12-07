@@ -147,7 +147,7 @@ namespace ToothVibe
             byte[] iv = new byte[16];
             using (var rng = new RNGCryptoServiceProvider()) rng.GetBytes(iv);
             byte[] ct;
-            using (var aes = new AesManaged())
+            using (var aes = new AesCryptoServiceProvider())
             {
                 aes.Mode = CipherMode.CBC;
                 aes.Padding = PaddingMode.PKCS7;
@@ -185,7 +185,7 @@ namespace ToothVibe
             byte[] iv = Sub(boxed, 4, 16);
             try
             {
-                using (var aes = new AesManaged())
+                using (var aes = new AesCryptoServiceProvider())
                 {
                     aes.Mode = CipherMode.CBC;
                     aes.Padding = PaddingMode.PKCS7;
@@ -387,7 +387,7 @@ namespace ToothVibe
             File.Replace(tmp, path, null);
         }
 
-        // Changement de phrase de recuperation (paramètrès, role admin).
+        // Changement de phrase de recuperation (paramètres, role admin).
         // Meme regle qu'a la création : 24 caractères minimum (le code
         // généré en fait 24, 120 bits d'entropie).
         public static void ChangeRecoveryPassphrase(string dataDir, string newPassphrase)

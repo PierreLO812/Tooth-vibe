@@ -27,10 +27,12 @@ namespace ToothVibe
 
             FlatButton status = FlatButton.SecondaryBtn("Changer le statut");
             FlatButton dup = FlatButton.SecondaryBtn("Dupliquer");
+            FlatButton plan = FlatButton.SecondaryBtn("Planifier les séances");
             FlatButton print = FlatButton.PrimaryBtn("Imprimer / PDF");
             FlatButton edit = FlatButton.SecondaryBtn("Ouvrir");
             FlatButton add = FlatButton.PrimaryBtn("Nouveau devis");
             status.Anchor = dup.Anchor = print.Anchor = edit.Anchor = add.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            plan.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             head.Resize += delegate
             {
                 add.Location = new Point(head.Width - 150, 8);
@@ -38,6 +40,15 @@ namespace ToothVibe
                 print.Location = new Point(head.Width - 370, 8);
                 dup.Location = new Point(head.Width - 490, 8);
                 status.Location = new Point(head.Width - 660, 8);
+                plan.Location = new Point(head.Width - 830, 8);
+            };
+            plan.Click += delegate
+            {
+                Quote q = Selected();
+                if (q == null) return;
+                if (q.Status != "accepte") { Ui.Notify("Seul un devis accepté peut être planifié en séances."); return; }
+                using (PlanSessionsForm f = new PlanSessionsForm(q)) f.ShowDialog(FindForm());
+                RefreshGrid();
             };
             add.Click += delegate
             {
@@ -78,6 +89,7 @@ namespace ToothVibe
             };
             head.Controls.Add(status);
             head.Controls.Add(dup);
+            head.Controls.Add(plan);
             head.Controls.Add(print);
             head.Controls.Add(edit);
             head.Controls.Add(add);
@@ -671,6 +683,8 @@ namespace ToothVibe
                     g.DrawString("Bon pour accord - " + (string.IsNullOrEmpty(q.Signatory) ? "signature du patient (ou du responsable legal)" : q.Signatory), sF, mut, left, y);
                     g.DrawLine(line, W - 300, y + 42, W - 50, y + 42);
                     g.DrawString("Signature et date" + (string.IsNullOrEmpty(q.SignatureAt) ? "" : " : " + q.SignatureAt), sF, mut, W - 300, y + 46);
+                    if (!string.IsNullOrEmpty(q.SignatureHash))
+                        g.DrawString("Empreinte d'intégrité : " + q.SignatureHash.Substring(0, Math.Min(16, q.SignatureHash.Length)), sF, mut, W - 300, y + 60);
                     g.DrawLine(line, left, e.PageBounds.Height - 60, W - 50, e.PageBounds.Height - 60);
                     g.DrawString("Devis etabli avec ToothVibe - logiciel libre de cabinet dentaire (AGPL-3.0)", sF, mut, left, e.PageBounds.Height - 52);
                 }

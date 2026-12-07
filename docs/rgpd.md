@@ -2,11 +2,12 @@
 
 ## Principes retenus
 
-**Minimisation et localité.** Toutes les données (dossiers patients, devis,
-stock, images, scans, journaux, paramètres) restent sur l'ordinateur du cabinet
-ou sur le dossier réseau configuré (NAS), dans `%APPDATA%\ToothVibe\` par défaut.
-Aucun envoi vers un serveur n'a lieu, sauf usage explicite du conseiller IA
-(voir plus bas), uniquement après accord de l'utilisateur et pseudonymisation.
+**Minimisation et localité.** Toutes les données (dossiers patients, agenda,
+facturation, devis, courriers, ordonnances, commandes laboratoire, stock, images,
+scans, journaux, paramètres) restent sur l'ordinateur du cabinet ou sur le dossier
+réseau configuré (NAS), dans `%APPDATA%\ToothVibe\` par défaut. Aucun envoi vers un
+serveur n'a lieu, sauf usage explicite du conseiller IA (voir plus bas),
+uniquement après accord de l'utilisateur et pseudonymisation.
 
 **Base légale.** Le traitement des données de santé dans le cadre du suivi des
 patients relève de l'obligation légale du praticien (dossier patient) ; chaque
@@ -43,10 +44,19 @@ révocable** par patient (onglet Consentements du dossier).
    Paramètres > RGPD).
 5. **Droit d'accès / portabilité (art. 15, 20)** — export d'un dossier complet
    depuis la fiche patient : archive ZIP contenant un **résumé PDF**, les
-   **données JSON** et les **fichiers d'origine** non chiffrés.
+   **données JSON** (dont factures, règlements, avoirs, échéanciers, courriers,
+   ordonnances, commandes laboratoire) et les **fichiers d'origine** non chiffrés.
 6. **Droit à l'oubli (art. 17)** — effacement **définitif** du dossier, doublement
    confirmé par la saisie exacte du nom du patient. ToothVibe supprime alors :
    - identité, odontogramme, actes, devis, consentements, historique IA ;
+   - l'agenda du patient, ses échéanciers de paiement et ses lettres de
+     relance sont supprimés ;
+   - **les pièces comptables (factures, avoirs, règlements, journal de
+     caisse) sont conservées mais anonymisées** — le lien avec l'identité est
+     détruit et remplacé par la mention « Patient effacé (RGPD) » : la
+     comptabilité du cabinet reste juste et auditable (obligation légale de
+     conservation), sans données personnelles identifiables ; les courriers
+     et ordonnances archivés sont supprimés ;
    - les fichiers physiques de façon sécurisée (écrasement puis suppression,
      métadonnées incluses), avec un balayage de contrôle garantissant
      **zéro fichier orphelin** ;
@@ -71,6 +81,14 @@ révocable** par patient (onglet Consentements du dossier).
    sont remplacés par des jetons (`[PATIENT_A]`, `[DN_A]`, `[TEL_A]`,
    `[NIR_A]`...). L'utilisateur voit **exactement** la requête envoyée avant
    confirmation et peut refuser.
+
+## Rappels de rendez-vous — garde-fous
+
+- ToothVibe **n'envoie jamais de SMS ni d'e-mail automatiquement** : aucun
+  numéro ni adresse de contact ne quitte le cabinet sans action explicite.
+- L'agenda fournit une **liste à rappeler** (rendez-vous à confirmer) et des
+  relances imprimables ; l'envoi d'un e-mail, s'il est choisi, passe par le
+  logiciel de messagerie du poste, **sous le contrôle de l'utilisateur**.
 
 ## Conseiller IA — garde-fous
 

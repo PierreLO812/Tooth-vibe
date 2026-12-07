@@ -36,6 +36,16 @@ namespace ToothVibe
         public string UpdateManifestUrl = "";   // manifeste JSON HTTPS facultatif ; vide = vérification désactivée
         public int RetentionYears = 10;         // durée de conservation conseillee des dossiers (RGPD)
         public string TrialStartedAt = "";      // date de debut d'essai (yyyy-MM-dd), chiffrée dans le conteneur
+        // --- agenda (v1.1.0) ---
+        public int AgendaStartHour = 8;         // premiere heure affichée
+        public int AgendaEndHour = 19;          // derniere heure affichée
+        public int AgendaSlotMin = 15;          // granularité de la grille
+        public string AgendaDefaultView = "semaine";   // jour | semaine | mois
+        public bool AgendaOpenOnStart = false;  // ouvrir l'agenda au démarrage (assistante)
+        public bool AgendaHideNames = false;    // masquer les noms (écran montré au patient)
+        public bool AgendaPraticienCrossEdit = false;   // un praticien peut modifier l'agenda d'un confrère
+        public int AgendaNormalMaxPct = 0;      // taux max souhaité de RDV normaux (0 = pas de limite)
+        public string LegalInvoiceMentions = ""; // mentions légales des factures, modifiables par l'utilisateur
     }
 
     public class User
@@ -47,6 +57,8 @@ namespace ToothVibe
         public string PasswordHash = "";
         public bool Active = true;
         public string LastLoginAt = "";
+        public List<string> AgendaScope = null;  // praticiens autorisés (assistante restreinte) ; null/vide = tous
+        public int Couleur = 0x0E7490;          // couleur de liseré dans l'agenda
     }
 
     public class Patient
@@ -219,6 +231,7 @@ namespace ToothVibe
         public double TotalTtc = 0;
         public string Signatory = "";        // signataire (patient ou responsable legal)
         public string SignatureAt = "";       // date ISO de la signature
+        public string SignatureHash = "";    // empreinte de la signature (A6, sans valeur legale particuliere)
         public string CreatedBy = "";
         public string CreatedAt = "";
         public string UpdatedAt = "";
@@ -235,6 +248,8 @@ namespace ToothVibe
         public double PrixUnitaireHt = 0;
         public double TvaTaux = 0;
         public double TotalHt = 0;
+        public int SessionNo = 0;             // seance du plan de traitement (A6, 0 = non planifie)
+        public string Statut = "propose";      // propose | accepte | planifie | realise (A6)
     }
 
     public class AuditEntry

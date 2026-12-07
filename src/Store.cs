@@ -34,6 +34,32 @@ namespace ToothVibe
         public List<AiRequestLog> AiRequests = new List<AiRequestLog>();
         public int PatientSeq = 0;
         public Dictionary<string, int> QuoteSeq = new Dictionary<string, int>();
+        // --- agenda (v1.1.0) : absents d'un conteneur v1.0.x => initialises ---
+        public List<Room> Rooms;
+        public List<ApptType> ApptTypes;
+        public List<WorkHours> WorkHours;
+        public List<Closure> Closures;
+        public List<Appointment> Appointments;
+        public List<ApptChange> ApptChanges;
+        public List<WaitingEntry> WaitingList;
+        public List<CallNote> CallNotes;
+        public List<Task> Tasks;
+        // --- facturation (v1.1.0) : absents d'un conteneur v1.0.x => initialises ---
+        public List<CatalogActe> Catalog;
+        public List<Payment> Payments;
+        public List<Invoice> Invoices;
+        public List<InvoiceLine> InvoiceLines;
+        public List<CreditNote> CreditNotes;
+        public List<PayPlanEntry> PayPlan;
+        public List<ReminderLetter> Reminders;
+        public List<BankDeposit> Deposits;
+        public List<LedgerEntry> Ledger;
+        public Dictionary<string, int> Seq;         // numeros FA/AV/RB/LB sequentiels
+        public List<string> ClosedMonths;           // periodes comptables cloturees
+        // --- modules cliniques (v1.1.0) : absents d'un conteneur 1.0 => initialises ---
+        public List<Letter> Letters;
+        public List<Prescription> Prescriptions;
+        public List<LabOrder> LabOrders;
     }
 
     // Configuration de démarrage (non sensible, non chiffrée) : emplacement
@@ -81,7 +107,10 @@ namespace ToothVibe
         }
     }
 
-    public static class Store
+    // Le Store est 'partial' : chaque grand module (agenda, facturation,
+    // clinique) ajoute ses methodes dans son propre fichier, tout en
+    // restant une seule classe verifiee par les tests.
+    public static partial class Store
     {
         public static AppData Data;
         public static User CurrentUser;
@@ -136,14 +165,35 @@ namespace ToothVibe
                 case "quote.write":
                 case "consent.write":
                 case "export":
+                case "agenda.read":
+                case "agenda.write":
+                case "reminder.send":
+                case "task.write":
+                case "pay.write":
+                case "invoice.issue":
+                case "letter.write":
+                case "lab.write":
+                case "correspondant.write":
+                case "steril.write":
                     return role == "admin" || role == "praticien" || role == "assistante";
                 case "patient.erase":
                 case "file.delete":
                 case "acte.delete":
                 case "data.wipe":
+                case "agenda.override":
+                case "agenda.config":
+                case "pay.void":
+                case "invoice.credit":
+                case "catalog.write":
+                case "rx.write":
+                case "compta.write":
+                case "stats.read":
+                case "forms.write":
                     return role == "admin" || role == "praticien";
                 case "user.manage":
                 case "settings.write":
+                case "reminder.config":
+                case "import.run":
                     return role == "admin";
                 default:
                     return false;
@@ -177,7 +227,7 @@ namespace ToothVibe
             if (LicenseState.ReadOnly)
                 throw new Exception("Licence expiree : ToothVibe est en mode lecture seule. " +
                     "Vos données restent accessibles et exportables ; renouvelez votre licence pour ecrire " +
-                    "(Paramètrès > Licence).");
+                    "(Paramètres > Licence).");
             if (WritesBlocked)
                 throw new Exception("Dossier de données verrouille par un autre poste (" + WritesBlockedReason + "). " +
                     "ToothVibe est en lecture seule sur ce poste. Reprenez la main quand l'autre poste ferme ToothVibe.");
@@ -195,13 +245,14 @@ namespace ToothVibe
 
             if (File.Exists(ContainerPath))
             {
-                if (LoadContainer(ContainerPath)) return;
+                if (LoadContainer(ContainerPath)) { EnsureAgendaDefaults(); return; }
                 if (File.Exists(ContainerPath + ".bak"))
                 {
                     if (LoadContainer(ContainerPath + ".bak"))
                     {
                         Audit("data.recovered", "cabinet", "", "Fichier de données endommage : dernière sauvegarde saine restauree automatiquement.");
                         Save();
+                        EnsureAgendaDefaults();
                         return;
                     }
                 }
@@ -225,7 +276,7 @@ namespace ToothVibe
                 }
                 Alert("Le fichier de données chiffre n'a pas pu etre lu (fichier endommage ou cle invalide).\n" +
                     "Une copie de secours a ete conservée :\n" + broken +
-                    "\n\nL'application démarre avec un dossier vide. Utilisez Paramètrès > Sauvegardes pour restaurer la dernière sauvegarde.");
+                    "\n\nL'application démarre avec un dossier vide. Utilisez Paramètres > Sauvegardes pour restaurer la dernière sauvegarde.");
                 Data = new AppData();
                 return;
             }
@@ -240,6 +291,7 @@ namespace ToothVibe
 
             Data = new AppData();
             Save();
+            EnsureAgendaDefaults();
         }
 
         private static bool LoadContainer(string path)
@@ -271,6 +323,7 @@ namespace ToothVibe
                 Data.Version = 2;
                 ChainAudit(null);   // habilite la chaine sur l'historique existant
                 EncryptLegacyFiles();
+                EnsureAgendaDefaults();   // un dossier v1.0.x obtient les listes agenda
                 Save();
 
                 // vérification : relire le conteneur depuis le disque
@@ -360,7 +413,9 @@ namespace ToothVibe
             }
             if (LicenseState.ReadOnly) return;
             if (!Vault.Unlocked) return;
-            string json = _json.Serialize(Data);
+            // FastJsonWriter (accesseurs compiles) : JavaScriptSerializer demande
+            // ~2 s sur un cabinet charge (40 000 rendez-vous) pour le meme JSON.
+            string json = FastJsonWriter.Serialize(Data);
             byte[] boxed = AesBox.Encrypt(Vault.MasterKey, Encoding.UTF8.GetBytes(json));
             try
             {
@@ -382,7 +437,7 @@ namespace ToothVibe
                 Alert("Le dossier de données n'est plus accessible en ecriture (disque ou NAS debranche ?).\n\n" +
                       "ToothVibe passe en LECTURE SEULE pour le reste de la session : vos dernieres\n" +
                       "modifications restent en memoire mais ne peuvent pas etre enregistrees.\n" +
-                      "Rebranchez le support puis utilisez Paramètrès > Données pour reprendre la main.\n" +
+                      "Rebranchez le support puis utilisez Paramètres > Données pour reprendre la main.\n" +
                       "(" + ex.Message + ")");
             }
         }
@@ -474,7 +529,7 @@ namespace ToothVibe
             Data.Settings.AiKey = string.IsNullOrEmpty(key) ? "" : Vault.EncryptString(key);
         }
 
-        // Toute sauvegarde de paramètrès passe par ici : role admin requis,
+        // Toute sauvegarde de paramètres passe par ici : role admin requis,
         // vérifié au niveau des données (pas seulement dans l'interface).
         public static void SaveSettings()
         {
@@ -745,6 +800,35 @@ namespace ToothVibe
             }
         }
 
+        // Empreinte d'une signature simple sur ecran (A6) : lie le numero,
+        // le signataire, la date et le total. Aucune valeur legale
+        // particuliere n'est revendiquee (traconabilite interne seulement).
+        public static string SignatureHash(string number, string signatory, string date, double total)
+        {
+            string canonical = (number ?? "") + "|" + (signatory ?? "") + "|" + (date ?? "") + "|" +
+                total.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            using (SHA256 sha = SHA256.Create())
+            {
+                return Pbkdf2.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes(canonical)));
+            }
+        }
+
+        // A6 : statut d'une ligne d'un devis accepte (propose -> accepte ->
+        // planifie -> realise). Seule la progression en avant est permise.
+        public static void SetQuoteLineStatut(QuoteLine l, string statut)
+        {
+            EnsureCan("quote.write");
+            List<string> order = new List<string> { "propose", "accepte", "planifie", "realise" };
+            int cur = order.IndexOf(l.Statut);
+            int next = order.IndexOf(statut);
+            if (next < 0) throw new Exception("Statut de ligne inconnu : " + statut);
+            if (next < cur) throw new Exception("Une ligne déjà « " + l.Statut + " » ne peut pas revenir en arrière.");
+            l.Statut = statut;
+            Audit("quote.line.status", "quoteline", l.Id,
+                "Ligne de devis « " + l.Libelle + " » : " + l.Statut, "");
+            Save();
+        }
+
         // Habilite la chaine sur un historique importe sans empreintes.
         public static void ChainAudit(List<AuditEntry> entries)
         {
@@ -867,6 +951,26 @@ namespace ToothVibe
             foreach (Quote q in Data.Quotes.Where(q => q.PatientId == patientId).ToList()) Data.Quotes.Remove(q);
             foreach (AiRequestLog r in Data.AiRequests.Where(r => r.PatientId == patientId).ToList()) Data.AiRequests.Remove(r);
 
+            // agenda (v1.1.0) : rendez-vous, historique, attente, appels, taches
+            List<Appointment> appts = Data.Appointments ?? new List<Appointment>();
+            List<string> apptIds = appts.Where(a => a.PatientId == patientId).Select(a => a.Id).ToList();
+            foreach (ApptChange c in (Data.ApptChanges ?? new List<ApptChange>()).Where(c => apptIds.Contains(c.ApptId)).ToList()) Data.ApptChanges.Remove(c);
+            foreach (Appointment a in appts.Where(a => a.PatientId == patientId).ToList()) Data.Appointments.Remove(a);
+            foreach (WaitingEntry w in (Data.WaitingList ?? new List<WaitingEntry>()).Where(w => w.PatientId == patientId).ToList()) Data.WaitingList.Remove(w);
+            foreach (CallNote n in (Data.CallNotes ?? new List<CallNote>()).Where(n => n.PatientId == patientId).ToList()) Data.CallNotes.Remove(n);
+            foreach (Task t in (Data.Tasks ?? new List<Task>()).Where(t => t.PatientId == patientId).ToList()) Data.Tasks.Remove(t);
+
+            // facturation (v1.1.0) : les pieces comptables (factures,
+            // reglements, avoirs) sont CONSERVEES anonymisees - obligation
+            // legale de conservation - ; echeanciers et relances nominatives
+            // sont supprimes.
+            AnonymizeBillingFor(patientId);
+
+            // modules cliniques (v1.1.0) : courriers, ordonnances, bons labo
+            // (les copies chiffrees des courriers ont deja ete supprimees
+            // avec les fichiers du dossier ci-dessus).
+            EraseClinicFor(patientId);
+
             // identité : le dossier devient une coquille anonyme (traconabilite du numéro efface)
             p.Deleted = true;
             p.Nom = "DOSSIER EFFACE (RGPD)";            p.Prenom = "";
@@ -896,9 +1000,12 @@ namespace ToothVibe
                 e.EntityId = "";
             }
 
-            Audit("patient.erase", "patient", patientId,
-                "Effacement RGPD intégral d'un dossier : identité, odontogramme, actes, devis, " +
-                filesDeleted + " fichier(s) supprimé(s) de facon sécurisée. Historique d'audit anonymise.", patientId);
+            // l'evenement d'effacement est lui-meme anonymise : aucun lien
+            // direct vers l'identifiant du dossier, seulement la reference
+            // anonyme EFFACE-xxxxxxxx (tracable, non nominative).
+            Audit("patient.erase", "patient", p.NumeroDossier,
+                "Effacement RGPD intégral du dossier " + p.NumeroDossier + " : identité, odontogramme, actes, devis, " +
+                filesDeleted + " fichier(s) supprimé(s) de facon sécurisée. Historique d'audit anonymise.", "");
 
             // la chaine d'empreintes est reconstruite (l'anonymisation
             // reecrit des entrees existantes ; l'evenement d'effacement
@@ -1216,10 +1323,15 @@ namespace ToothVibe
                     copy.Libelle = l.Libelle; copy.ToothFdi = l.ToothFdi;
                     copy.Qte = l.Qte; copy.PrixUnitaireHt = l.PrixUnitaireHt;
                     copy.TvaTaux = l.TvaTaux; copy.TotalHt = l.TotalHt;
+                    copy.SessionNo = l.SessionNo; copy.Statut = l.Statut;
                     Data.QuoteLines.Add(copy);
                 }
             }
-            Audit(isNew ? "quote.create" : "quote.update", "quote", q.Id, "Devis " + q.Number + " (" + q.TotalTtc.ToString("0.00") + " EUR)", q.PatientId);
+            // signature simple sur ecran (A6) : nom + date + empreinte.
+            // Aucune valeur legale particuliere n'est revendiquee.
+            if (!string.IsNullOrEmpty(q.Signatory))
+                q.SignatureHash = SignatureHash(q.Number, q.Signatory, q.SignatureAt, q.TotalTtc);
+            else q.SignatureHash = "";            Audit(isNew ? "quote.create" : "quote.update", "quote", q.Id, "Devis " + q.Number + " (" + q.TotalTtc.ToString("0.00") + " EUR)", q.PatientId);
             Save();
             return q;
         }
@@ -1274,6 +1386,18 @@ namespace ToothVibe
                 bundle["quotes"] = Data.Quotes.Where(q => q.PatientId == p.Id).ToList();
                 bundle["quote_lines"] = Data.QuoteLines.Where(l => Data.Quotes.Any(q => q.Id == l.QuoteId && q.PatientId == p.Id)).ToList();
                 bundle["ai_history"] = Data.AiRequests.Where(r => r.PatientId == p.Id).ToList();
+                bundle["appointments"] = (Data.Appointments ?? new List<Appointment>()).Where(a => a.PatientId == p.Id).ToList();
+                bundle["call_notes"] = (Data.CallNotes ?? new List<CallNote>()).Where(n => n.PatientId == p.Id).ToList();
+                bundle["waiting_list"] = (Data.WaitingList ?? new List<WaitingEntry>()).Where(w => w.PatientId == p.Id).ToList();
+                bundle["invoices"] = (Data.Invoices ?? new List<Invoice>()).Where(i => i.PatientId == p.Id).ToList();
+                bundle["invoice_lines"] = (Data.InvoiceLines ?? new List<InvoiceLine>()).Where(l => (Data.Invoices ?? new List<Invoice>()).Any(i => i.Id == l.InvoiceId && i.PatientId == p.Id)).ToList();
+                bundle["payments"] = (Data.Payments ?? new List<Payment>()).Where(pay => pay.PatientId == p.Id).ToList();
+                bundle["credit_notes"] = (Data.CreditNotes ?? new List<CreditNote>()).Where(c => c.PatientId == p.Id).ToList();
+                bundle["pay_plan"] = (Data.PayPlan ?? new List<PayPlanEntry>()).Where(e => e.PatientId == p.Id).ToList();
+                bundle["reminders"] = (Data.Reminders ?? new List<ReminderLetter>()).Where(r => r.PatientId == p.Id).ToList();
+                bundle["letters"] = (Data.Letters ?? new List<Letter>()).Where(l => l.PatientId == p.Id).ToList();
+                bundle["prescriptions"] = (Data.Prescriptions ?? new List<Prescription>()).Where(r => r.PatientId == p.Id).ToList();
+                bundle["lab_orders"] = (Data.LabOrders ?? new List<LabOrder>()).Where(o => o.PatientId == p.Id).ToList();
                 List<Dictionary<string, object>> files = new List<Dictionary<string, object>>();
                 foreach (PFile f in FilesFor(p.Id))
                 {

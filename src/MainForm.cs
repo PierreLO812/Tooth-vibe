@@ -244,6 +244,7 @@ namespace ToothVibe
         private int _navHover = -1;
         private ActivityFilter _filter = new ActivityFilter();
         private Timer _lockTimer = new Timer();
+        private Timer _handoverTimer = new Timer();
         private LockOverlay _overlay;
         private bool _overlayHooked;
         public PatientsPage CurrentPatientsPage;
@@ -296,7 +297,9 @@ namespace ToothVibe
 
             RebuildNav();
             BuildLicenseBanner();
-            NavTo("patients");
+            // page d'accueil : agenda (reglable) ou patients
+            if (Store.Data.Settings.AgendaOpenOnStart && Store.Can("agenda.read")) NavTo("agenda");
+            else NavTo("patients");
 
             Application.AddMessageFilter(_filter);
             _lockTimer.Interval = 20000;
@@ -332,6 +335,30 @@ namespace ToothVibe
             };
 
             Shown += delegate { BackupEngine.MaybeScheduled(DateTime.Now); };
+
+            // multi-poste : un poste lecteur peut demander la main (fichier
+            // handover.request, nom du poste uniquement). Ce poste ecrit :
+            // il sauvegarde puis libre le verrou ; le demandeur le prend.
+            _handoverTimer.Interval = 20000;
+            _handoverTimer.Tick += delegate
+            {
+                if (!NasLock.IsWriter || Store.WritesBlocked) return;
+                string req = Store.ReadHandoverRequest();
+                if (req == null) return;
+                try
+                {
+                    Store.Audit("agenda.handover.grant", "cabinet", "", "Passation d'écriture accordée sur demande d'un autre poste : données enregistrées, verrou libéré");
+                    Store.Save();
+                }
+                catch { }
+                NasLock.Release();
+                Store.ClearHandoverRequest();
+                Store.WritesBlocked = true;
+                Store.WritesBlockedReason = "verrou libéré pour un autre poste (passation)";
+                Ui.Notify("Un autre poste a demandé la main : les données sont enregistrées et le verrou est libéré.\nCe poste passe en lecture seule ; utilisez la page Agenda pour redemander l'écriture.");
+                NavTo(_currentPage);
+            };
+            _handoverTimer.Start();
         }
 
         private void GlobalKeys(object sender, KeyEventArgs e)
@@ -451,15 +478,19 @@ namespace ToothVibe
         public void RebuildNav()
         {
             _navItems.Clear();
+            _navItems.Add(new NavItem("agenda", "Agenda", "calendar"));
             _navItems.Add(new NavItem("patients", "Patients", "users"));
             _navItems.Add(new NavItem("stock", "Stock", "box"));
             _navItems.Add(new NavItem("suppliers", "Fournisseurs", "truck"));
             _navItems.Add(new NavItem("quotes", "Devis", "quote"));
+            _navItems.Add(new NavItem("billing", "Facturation", "euro"));
+            _navItems.Add(new NavItem("labo", "Prothèse - laboratoires", "truck"));
+            if (Store.Can("stats.read")) _navItems.Add(new NavItem("stats", "Tableau de bord", "quote"));
             _navItems.Add(new NavItem("help", "Aide", "help"));
             if (Store.IsAdmin())
             {
                 _navItems.Add(new NavItem("rgpd", "Registre RGPD", "check"));
-                _navItems.Add(new NavItem("settings", "Paramètrès", "gear"));
+                _navItems.Add(new NavItem("settings", "Paramètres", "gear"));
             }
             _sidebar.Invalidate();
         }
@@ -519,7 +550,12 @@ namespace ToothVibe
             _currentPage = key;
             CurrentPatientsPage = null;
             _content.Controls.Clear();
-            if (key == "patients")
+            if (key == "agenda")
+            {
+                if (!Store.Can("agenda.read")) { Ui.Error(this, "Votre role n'a pas acces a l'agenda."); NavTo("patients"); return; }
+                _content.Controls.Add(new AgendaPage());
+            }
+            else if (key == "patients")
             {
                 CurrentPatientsPage = new PatientsPage(this);
                 _content.Controls.Add(CurrentPatientsPage);
@@ -535,6 +571,36 @@ namespace ToothVibe
             else if (key == "quotes")
             {
                 _content.Controls.Add(new QuotesPage());
+            }
+            else if (key == "billing")
+            {
+                if (!Store.Can("pay.write") && !Store.Can("invoice.issue"))
+                {
+                    Ui.Error(this, "Votre rôle n'a pas accès à la facturation.");
+                    NavTo("patients");
+                    return;
+                }
+                _content.Controls.Add(new BillingPage());
+            }
+            else if (key == "labo")
+            {
+                if (!Store.Can("lab.write"))
+                {
+                    Ui.Error(this, "Votre rôle n'a pas accès aux bons de laboratoire.");
+                    NavTo("patients");
+                    return;
+                }
+                _content.Controls.Add(new LabOrdersPage());
+            }
+            else if (key == "stats")
+            {
+                if (!Store.Can("stats.read"))
+                {
+                    Ui.Error(this, "Le tableau de bord est réservé aux rôles praticien et administrateur.");
+                    NavTo("patients");
+                    return;
+                }
+                _content.Controls.Add(new StatsPage());
             }
             else if (key == "help")
             {
@@ -554,7 +620,7 @@ namespace ToothVibe
             {
                 if (!Store.IsAdmin())
                 {
-                    Ui.Error(this, "Les paramètrès sont reserves au role administrateur.");
+                    Ui.Error(this, "Les paramètres sont reserves au role administrateur.");
                     NavTo("patients");
                     return;
                 }
@@ -632,7 +698,7 @@ namespace ToothVibe
                 "Une phrase de recuperation (donnee lors de l'installation) permet de les rouvrir sur un autre poste.\r\n\r\n" +
                 "Comment sauvegarder ?\r\n" +
                 "ToothVibe créé automatiquement une sauvegarde chiffrée quotidienne et a la fermeture,\r\n" +
-                "avec une rotation de 7 jours / 4 semaines / 12 mois. Verifiez dans Paramètrès que le dossier\r\n" +
+                "avec une rotation de 7 jours / 4 semaines / 12 mois. Verifiez dans Paramètres que le dossier\r\n" +
                 "de sauvegarde est un disque distinct (externe ou NAS).\r\n\r\n" +
                 "Raccourcis utiles :\r\n" +
                 "Ctrl+K : recherche patient   -   L : verrouiller   -   Echap : fermer une visionneuse\r\n\r\n" +

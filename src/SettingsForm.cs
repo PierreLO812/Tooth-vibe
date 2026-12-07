@@ -30,7 +30,7 @@ namespace ToothVibe
             head.Dock = DockStyle.Top;
             head.Height = 52;
             Controls.Add(head);
-            Label title = Ui.Caption("Paramètrès", true, 16);
+            Label title = Ui.Caption("Paramètres", true, 16);
             title.Location = new Point(0, 4);
             head.Controls.Add(title);
             FlatButton save = FlatButton.PrimaryBtn("Enregistrer");
@@ -229,7 +229,7 @@ namespace ToothVibe
             };
             ub.Controls.Add(disBtn);
             AddControl(c4, "", ub);
-            Label rolesHint = Ui.Muted("Assistante : dossiers, stock, devis - pas d'effacement definitif ni de paramètrès. Praticien : suivi clinique et effacement RGPD. Administrateur : tout. Les habilitations sont verifiees au niveau des données, pas seulement des menus.");
+            Label rolesHint = Ui.Muted("Assistante : dossiers, stock, devis - pas d'effacement definitif ni de paramètres. Praticien : suivi clinique et effacement RGPD. Administrateur : tout. Les habilitations sont verifiees au niveau des données, pas seulement des menus.");
             rolesHint.AutoSize = true;
             AddControl(c4, "", rolesHint);
 
@@ -618,9 +618,9 @@ namespace ToothVibe
             int ry;
             if (!int.TryParse(_retention.Text, out ry) || ry < 1) ry = 10;
             s.RetentionYears = ry;
-            Store.Audit("settings.update", "cabinet", "", "Paramètrès mis a jour");
+            Store.Audit("settings.update", "cabinet", "", "Paramètres mis a jour");
             Store.SaveSettings();
-            Ui.Notify("Paramètrès enregistres.");
+            Ui.Notify("Paramètres enregistres.");
         }
     }
 
@@ -779,7 +779,7 @@ namespace ToothVibe
             }
             Controls.Add(t);
 
-            Label hint = Ui.Muted("Role assistante : dossiers, stock, fournisseurs, devis - pas d'effacement definitif, pas de paramètrès.\nRole praticien : tout le suivi clinique et l'effacement RGPD.\nRole administrateur : tout, y compris paramètrès et utilisateurs.\nLes interdits sont verifies par la couche de données, pas seulement par les menus.");
+            Label hint = Ui.Muted("Role assistante : dossiers, stock, fournisseurs, devis - pas d'effacement definitif, pas de paramètres.\nRole praticien : tout le suivi clinique et l'effacement RGPD.\nRole administrateur : tout, y compris paramètres et utilisateurs.\nLes interdits sont verifies par la couche de données, pas seulement par les menus.");
             hint.Dock = DockStyle.Top;
             hint.Height = 66;
             Controls.Add(hint);

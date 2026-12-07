@@ -97,6 +97,21 @@ namespace ToothVibe
                     g.DrawLine(pen, X(8), Y(12), X(16), Y(12));
                     g.DrawLine(pen, X(8), Y(16), X(12), Y(16));
                     break;
+                case "euro":
+                    g.DrawArc(pen, X(6), Y(4), L(13), L(16), -70, 320);
+                    g.DrawLine(pen, X(5), Y(10), X(18), Y(10));
+                    g.DrawLine(pen, X(6), Y(14), X(18), Y(14));
+                    break;
+                case "calendar":
+                    g.DrawRectangle(pen, X(3), Y(4), L(18), L(17));
+                    g.DrawLine(pen, X(3), Y(9), X(21), Y(9));
+                    g.DrawLine(pen, X(8), Y(4), X(8), Y(2));
+                    g.DrawLine(pen, X(16), Y(4), X(16), Y(2));
+                    pen.Color = brush.Color;
+                    g.FillRectangle(brush, X(6), Y(12), L(3), L(2));
+                    g.FillRectangle(brush, X(11), Y(12), L(3), L(2));
+                    g.FillRectangle(brush, X(6), Y(16), L(3), L(2));
+                    break;
                 case "gear":
                     g.DrawEllipse(pen, X(7), Y(7), L(10), L(10));
                     g.FillEllipse(brush, X(10.5f), Y(10.5f), L(3), L(3));

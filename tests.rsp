@@ -5,10 +5,16 @@
 /nologo
 /warn:4
 /warnaserror+
+/optimize+
 /out:ToothVibe.Tests.exe
+src\AgendaModels.cs
+src\BillingModels.cs
 src\Models.cs
 src\Crypto.cs
 src\Store.cs
+src\StoreAgenda.cs
+src\StoreBilling.cs
+src\FastJson.cs
 src\Licensing.cs
 src\ExportUtils.cs
 src\Ops.cs
@@ -20,3 +26,5 @@ tests\Tests.cs
 /r:System.Security.dll
 /r:System.Web.Extensions.dll
 /r:System.Windows.Forms.dll
+src\ClinicModels.cs
+src\StoreClinic.cs

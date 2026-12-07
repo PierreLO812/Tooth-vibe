@@ -89,6 +89,13 @@ static class Tests
             TestShellWhitelist();
             TestInitialAdmin();
             TestWizardRegression();
+            TestUnreadableContainer();
+            TestFrenchAccents();
+            TestAgenda();
+            TestAgendaRbacAndSeries();
+            TestAgendaGdprAndMigration();
+            TestAgendaPerf();
+            TestBilling();
         }
         catch (Exception ex)
         {
@@ -1184,6 +1191,772 @@ static class Tests
         Check(Store.Data.Audit.Exists(e => e.Action == "patient.create"), "Assistant : evenements d'audit posterieurs enregistres");
     }
 
+    // ------------------------------------------------------------------
+    // Conteneur illisible alors que des archives existent : jamais de base
+    // vide ni d'assistant ; le fichier abime est preserve, Save() refuse.
+    // ------------------------------------------------------------------
+    static void TestUnreadableContainer()
+    {
+        string dir = SetupDir("unreadable");
+        Vault.CreateNew(dir);
+        Store.DataDir = dir;
+        Store.Data = new AppData();
+        Store.CurrentUser = Admin();
+        Store.Data.Settings.RaisonSociale = "Cabinet Recup";
+        Patient p = new Patient();
+        p.Nom = "Leroy"; p.Prenom = "Camille";
+        Store.SavePatient(p);
+        Store.Save();
+        Store.Save();   // data.tvdb + .bak
+        string bdir = Path.Combine(dir, "backups");
+        BackupEngine.CreateBackup(bdir, "daily");
+
+        // les deux fichiers deviennent illisibles
+        File.WriteAllBytes(Path.Combine(dir, Store.ContainerName), new byte[] { 1, 2, 3, 4 });
+        File.WriteAllBytes(Path.Combine(dir, Store.ContainerName) + ".bak", new byte[] { 5, 6, 7, 8 });
+        byte[] abime = File.ReadAllBytes(Path.Combine(dir, Store.ContainerName));
+
+        Store.Data = new AppData();
+        Store.Load();
+        Check(Store.UnreadableContainer, "Illisible : drapeau UnreadableContainer pose");
+        Check(Store.Data.Patients.Count == 0, "Illisible : base vide en memoire (pas d'assistant possible sur des donnees fausses)");
+        Check(Store.UiAlerts.Count > 0, "Illisible : message affiche");
+        // le conteneur abime est preserve et JAMAIS ecrase
+        byte[] stillAbime = File.ReadAllBytes(Path.Combine(dir, Store.ContainerName));
+        Check(EqualsBytes(abime, stillAbime), "Illisible : conteneur abime intouché");
+        string[] corrupt = Directory.GetFiles(dir, "*.corrupt-*");
+        Check(corrupt.Length > 0, "Illisible : copie .corrupt-<date> conservee");
+        Store.Save();
+        Check(EqualsBytes(abime, File.ReadAllBytes(Path.Combine(dir, Store.ContainerName))), "Illisible : Save() refuse d'ecraser le conteneur abime");
+
+        // restauration depuis l'archive : retour a un etat sain
+        BackupEngine.Restore(BackupEngine.ListBackups(bdir)[0].Path);
+        Store.Data = new AppData();
+        Store.Load();
+        Check(!Store.UnreadableContainer, "Restauration : drapeau retire apres restauration");
+        Check(Store.Data.Patients.Exists(x => x.Nom == "Leroy"), "Restauration : donnees relues apres restauration");
+    }
+
+    // ------------------------------------------------------------------
+    // Accents francais : les sources UTF-8 BOM survivent a la compilation,
+    // a la serialisation JSON et au chiffrement.
+    // ------------------------------------------------------------------
+    static void TestFrenchAccents()
+    {
+        CheckEq(Labels.Sexe("F"), "Féminin", "Accents : libellé Féminin");
+        CheckEq(Labels.QuoteStatus("envoye"), "Envoyé", "Accents : libellé Envoyé");
+        CheckEq(Labels.Modality("retroalveolaire"), "Rétroalvéolaire", "Accents : libellé Rétroalvéolaire");
+        Check(Store.ApptStatusLabel("arrive") == "arrivé" && Store.ApptStatusLabel("termine") == "terminé",
+            "Accents : libellés de statut agenda accentués");
+
+        string dir = SetupDir("accents");
+        Vault.CreateNew(dir);
+        Store.DataDir = dir;
+        Store.Data = new AppData();
+        Store.CurrentUser = Admin();
+        Store.Data.Settings.RaisonSociale = "Cabinet du Docteur Éloïse Chénier";
+        Store.Data.Settings.MentionsDevis = "Établi à Orléans, pièce n°3";
+        Store.Save();
+        Store.Data = new AppData();
+        Store.Load();
+        CheckEq(Store.Data.Settings.RaisonSociale, "Cabinet du Docteur Éloïse Chénier", "Accents : texte accentué relu du conteneur chiffre");
+        CheckEq(Store.Data.Settings.MentionsDevis, "Établi à Orléans, pièce n°3", "Accents : mentions accentuées relues");
+        byte[] raw = File.ReadAllBytes(Path.Combine(dir, Store.ContainerName));
+        string rawText = Encoding.UTF8.GetString(raw);
+        Check(!rawText.Contains("Éloïse"), "Accents : rien en clair dans le conteneur");
+
+        // phrase de recuperation : 24 caracteres minimum desormais
+        bool refused = false;
+        try { Vault.ChangeRecoveryPassphrase(dir, "phrase-trop-courte"); }
+        catch (Exception ex) { refused = ex.Message.Contains("24"); }
+        Check(refused, "Accents/récup : phrase trop courte (< 24) refusée");
+        Vault.ChangeRecoveryPassphrase(dir, "nouvelle-phrase-tres-longue-24");
+        Vault.MasterKey = null; Vault.Unlocked = false;
+        Check(Vault.UnlockWithPassphrase(dir, "nouvelle-phrase-tres-longue-24"), "Récup : phrase de 24+ acceptée");
+    }
+
+    // ------------------------------------------------------------------
+    // Agenda : creation, conflits, derogation, statuts, attente, appels,
+    // creneaux libres, handover, ICS, rechargement.
+    // ------------------------------------------------------------------
+    static User PraticienUser(string id, string name)
+    {
+        User u = new User();
+        u.Id = id; u.Email = name.ToLowerInvariant() + "@test"; u.DisplayName = name;
+        u.Role = "praticien"; u.Active = true; u.Couleur = 0x2563EB;
+        u.PasswordHash = Store.HashPassword("MotDePasse123");
+        return u;
+    }
+
+    static void TestAgenda()
+    {
+        string dir = SetupDir("agenda");
+        Vault.CreateNew(dir);
+        Store.DataDir = dir;
+        Store.Data = new AppData();
+        Store.CurrentUser = Admin();
+        Store.Data.Users.Add(Store.CurrentUser);   // le compte doit exister dans le conteneur pour survivre a un rechargement
+        Store.Data.Users.Add(PraticienUser("prat1", "Dr Martin"));
+        Store.Data.Users.Add(PraticienUser("prat2", "Dr Noblet"));
+        Store.EnsureAgendaDefaults();
+        Store.Save();
+
+        Check(Store.Data.Rooms.Count > 0, "Agenda : salles par défaut créées");
+        Check(Store.Data.ApptTypes.Count >= 5, "Agenda : types de rendez-vous par défaut");
+        Check(Store.Data.WorkHours.Count >= 10, "Agenda : horaires d'ouverture par défaut");
+        Check(Store.Data.Closures.Exists(c => c.Libelle.Contains("jour ferie") || c.Libelle.Contains("férié")), "Agenda : jours fériés préchargés");
+        DateTime paques = Holidays.Easter(DateTime.Now.Year);
+        Check(Holidays.IsFrenchHoliday(paques) && Holidays.IsFrenchHoliday(paques.AddDays(1)) && !Holidays.IsFrenchHoliday(paques.AddDays(2)),
+            "Agenda : Pâques et lundi de Pâques fériés, mardi non");
+        Check(Holidays.IsFrenchHoliday(new DateTime(DateTime.Now.Year, 5, 1)), "Agenda : 1er mai férié");
+        DateTime ascension = paques.AddDays(39);
+        Check(Holidays.IsFrenchHoliday(ascension), "Agenda : Ascension (Pâques+39) fériée");
+        DateTime pentecote = paques.AddDays(50);
+        Check(Holidays.IsFrenchHoliday(pentecote), "Agenda : Lundi de Pentecôte férié");
+
+        Patient p = new Patient();
+        p.Nom = "Roussel"; p.Prenom = "Béatrice";
+        Store.SavePatient(p);
+
+        // rendez-vous simple
+        Appointment a1 = new Appointment();
+        a1.PatientId = p.Id;
+        a1.PraticienId = "prat1";
+        a1.RoomId = Store.Data.Rooms[0].Id;
+        a1.TypeId = Store.Data.ApptTypes[0].Id;
+        a1.Start = DateTime.Now.AddDays(2).ToString("yyyy-MM-dd") + "T09:00";
+        a1.DurationMin = 30;
+        Store.SaveAppointment(a1, false, null);
+        Check(Store.Data.Appointments.Count == 1, "Agenda : rendez-vous créé");
+        Check(Store.Data.Audit.Exists(e => e.Action == "appt.create"), "Agenda : audit appt.create");
+
+        // conflit praticien : meme praticien, creneau chevauchant
+        Appointment a2 = new Appointment();
+        a2.PatientId = p.Id;
+        a2.PraticienId = "prat1";
+        a2.RoomId = Store.Data.Rooms[0].Id;
+        a2.TypeId = Store.Data.ApptTypes[0].Id;
+        a2.Start = DateTime.Now.AddDays(2).ToString("yyyy-MM-dd") + "T09:15";
+        a2.DurationMin = 30;
+        List<string> conflicts = Store.CheckApptConflicts(a2);
+        Check(conflicts.Exists(c => c.Contains("praticien")), "Agenda : conflit de praticien détecté");
+        bool refused = false;
+        try { Store.SaveAppointment(a2, false, null); }
+        catch (Exception ex) { refused = ex.Message.Contains("conflit") || ex.Message.Contains("Deplacez") || ex.Message.Contains("derogation"); }
+        Check(refused, "Agenda : conflit refusé sans dérogation");
+        // meme salle, autre praticien : conflit de salle
+        Appointment a3 = new Appointment();
+        a3.PatientId = p.Id;
+        a3.PraticienId = "prat2";
+        a3.RoomId = Store.Data.Rooms[0].Id;
+        a3.TypeId = Store.Data.ApptTypes[0].Id;
+        a3.Start = DateTime.Now.AddDays(2).ToString("yyyy-MM-dd") + "T09:15";
+        a3.DurationMin = 30;
+        conflicts = Store.CheckApptConflicts(a3);
+        Check(conflicts.Exists(c => c.Contains("salle")), "Agenda : conflit de salle détecté");
+        Check(conflicts.Exists(c => c.Contains("déjà un rendez-vous ce jour")), "Agenda : patient déjà pris ce jour-là détecté");
+
+        // derogation : motif obligatoire, tracée
+        bool noReason = false;
+        try { Store.SaveAppointment(a2, true, "  "); }
+        catch (Exception ex) { noReason = ex.Message.Contains("motif"); }
+        Check(noReason, "Agenda : dérogation sans motif refusée");
+        Store.SaveAppointment(a2, true, "patient pressé, accord verbal");
+        Check(Store.Data.Appointments.Count == 2, "Agenda : dérogation crée le rendez-vous");
+        Check(Store.Data.Audit.Exists(e => e.Action == "appt.override"), "Agenda : dérogation tracée");
+
+        // hors horaires (pause déjeuner 12:30-14:00)
+        Appointment lunch = new Appointment();
+        lunch.PatientId = p.Id;
+        lunch.PraticienId = "prat1";
+        lunch.RoomId = Store.Data.Rooms[0].Id;
+        lunch.TypeId = Store.Data.ApptTypes[0].Id;
+        lunch.Start = DateTime.Now.AddDays(3).ToString("yyyy-MM-dd") + "T13:00";
+        lunch.DurationMin = 30;
+        conflicts = Store.CheckApptConflicts(lunch);
+        Check(conflicts.Exists(c => c.Contains("hors des horaires")), "Agenda : hors horaires détecté");
+
+        // jour ferie : fermeture prechargee
+        Appointment holiday = new Appointment();
+        holiday.PatientId = p.Id;
+        holiday.PraticienId = "prat1";
+        holiday.RoomId = Store.Data.Rooms[0].Id;
+        holiday.TypeId = Store.Data.ApptTypes[0].Id;
+        holiday.Start = new DateTime(DateTime.Now.Year, 1, 1).AddHours(10).ToString("yyyy-MM-ddTHH:mm");
+        holiday.DurationMin = 30;
+        conflicts = Store.CheckApptConflicts(holiday);
+        Check(conflicts.Exists(c => c.Contains("Fermeture")), "Agenda : jour férié détecté comme fermeture");
+
+        // statuts : motif obligatoire pour absent/annulé, RDV conservé
+        Store.SetApptStatus(a1, "arrive", "");
+        CheckEq(a1.Status, "arrive", "Agenda : statut arrivé appliqué");
+        bool needReason = false;
+        try { Store.SetApptStatus(a1, "absent", ""); }
+        catch (Exception ex) { needReason = ex.Message.Contains("motif"); }
+        Check(needReason, "Agenda : absence sans motif refusée");
+        Store.SetApptStatus(a1, "absent", "ne s'est pas présenté");
+        CheckEq(a1.Status, "absent", "Agenda : statut absent appliqué");
+        Check(Store.Data.Appointments.Count == 2, "Agenda : les absents/annulés restent en base");
+        Check(Store.Data.ApptChanges.Exists(c => c.ApptId == a1.Id && c.Field == "Status"), "Agenda : historique du changement tracé");
+
+        // liste d'attente : proposition de creneau
+        WaitingEntry w = new WaitingEntry();
+        w.PatientId = p.Id;
+        w.PraticienId = "prat2";
+        w.DurationMin = 30;
+        w.Urgent = true;
+        Store.SaveWaiting(w);
+        Check(Store.Data.WaitingList.Count == 1, "Agenda : entrée en liste d'attente créée");
+        List<FreeSlot> slots = Store.FindFreeSlots(30, new List<string>(new string[] { "prat2" }), DateTime.Today, DateTime.Today.AddDays(7), 5);
+        Check(slots.Count > 0, "Agenda : créneaux libres trouvés");
+        Appointment proposed = Store.ProposeWaiting(w, slots[0]);
+        CheckEq(w.Status, "conclu", "Agenda : entrée d'attente conclue");
+        Check(Store.Data.Appointments.Exists(x => x.Id == proposed.Id), "Agenda : rendez-vous créé depuis l'attente");
+
+        // fiche d'appel + tache de rappel
+        CallNote n = new CallNote();
+        n.PatientId = p.Id; n.ApptId = a1.Id; n.Motif = "douleur 36"; n.Douleur = true;
+        n.RappelLe = DateTime.Today.AddDays(1).ToString("yyyy-MM-dd");
+        Store.SaveCallNote(n);
+        Store.SaveTask(new Task { Title = "Rappeler Mme Roussel", PatientId = p.Id, DueDate = n.RappelLe, Source = "agenda" });
+        Check(Store.Data.CallNotes.Count == 1, "Agenda : fiche d'appel enregistrée");
+        Check(Store.OpenTasks().Count == 1, "Agenda : tâche interne ouverte");
+
+        // ICS : ni notes, ni detail de soin, mais patient et heure
+        string ics = AgendaIcs.Build(Store.Data.Appointments, "Cabinet Test");
+        Check(ics.StartsWith("BEGIN:VCALENDAR"), "ICS : en-tête VCALENDAR");
+        Check(ics.Contains("SUMMARY:Cabinet Test"), "ICS : titre de cabinet");
+        Check(ics.Contains("Roussel"), "ICS : patient présent (fichier local de l'utilisateur)");
+        Check(ics.Contains("DTSTART:"), "ICS : date de début");
+
+        // multi-poste : passation (nom du poste uniquement, rien de medical)
+        Store.WriteHandoverRequest();
+        Check(File.Exists(Store.HandoverPath), "Handover : demande déposée");
+        string req = Store.ReadHandoverRequest();
+        Check(req.Contains("machine") && req.Contains(Environment.MachineName), "Handover : nom du poste dans la demande");
+        Check(!req.Contains("Roussel"), "Handover : aucune donnée patient dans la demande");
+        Store.ClearHandoverRequest();
+        Check(!File.Exists(Store.HandoverPath), "Handover : demande effacée");
+
+        // rechargement : les changements distants remplacent la memoire
+        DateTime stampBefore = Store.ContainerStampUtc();
+        Check(stampBefore > DateTime.MinValue, "Multi-poste : horodatage du conteneur lisible");
+        Store.Data.Patients[0].Nom = "MODIFIE_LOCAL";
+        Check(Store.ReloadFromDisk(), "Multi-poste : rechargement réussi");
+        Check(Store.Data.Patients[0].Nom == "Roussel", "Multi-poste : modifications locales écrasées par le disque");
+        Check(Store.CurrentUser != null, "Multi-poste : session conservée au rechargement");
+        int broken;
+        Check(Store.VerifyAuditChain(out broken), "Agenda : chaîne d'audit intacte après tous ces événements");
+    }
+
+    static void TestAgendaRbacAndSeries()
+    {
+        string dir = SetupDir("agendarbac");
+        Vault.CreateNew(dir);
+        Store.DataDir = dir;
+        Store.Data = new AppData();
+        Store.CurrentUser = Admin();
+        Store.Data.Users.Add(PraticienUser("prat1", "Dr Martin"));
+        Store.Data.Users.Add(PraticienUser("prat2", "Dr Noblet"));
+        User assist = new User();
+        assist.Id = "assist1"; assist.Email = "a@t"; assist.DisplayName = "Léa Assistante"; assist.Role = "assistante"; assist.Active = true;
+        Store.Data.Users.Add(assist);
+        Store.EnsureAgendaDefaults();
+        Store.Save();
+
+        Patient p = new Patient();
+        p.Nom = "Vidal"; p.Prenom = "Hugo";
+        Store.SavePatient(p);
+
+        // matrice RBAC agenda
+        Check(Store.RoleCan("assistante", "agenda.write") && Store.RoleCan("praticien", "agenda.write") && Store.RoleCan("admin", "agenda.write"), "RBAC agenda : agenda.write pour les trois rôles");
+        Check(Store.RoleCan("praticien", "agenda.override") && !Store.RoleCan("assistante", "agenda.override"), "RBAC agenda : dérogation admin/praticien seulement");
+        Check(Store.RoleCan("praticien", "agenda.config") && !Store.RoleCan("assistante", "agenda.config"), "RBAC agenda : config admin/praticien seulement");
+        Check(!Store.RoleCan("assistante", "stats.read"), "RBAC agenda : stats.read refusé à l'assistante");
+
+        // assistante restreinte : hors perimetre refuse
+        Store.CurrentUser = assist;
+        assist.AgendaScope = new List<string>(new string[] { "prat1" });
+        Appointment mine = new Appointment();
+        mine.PatientId = p.Id; mine.PraticienId = "prat1"; mine.RoomId = Store.Data.Rooms[0].Id;
+        mine.TypeId = Store.Data.ApptTypes[0].Id;
+        mine.Start = DateTime.Now.AddDays(1).ToString("yyyy-MM-dd") + "T10:00";
+        mine.DurationMin = 30;
+        bool okMine = true;
+        try { Store.SaveAppointment(mine, false, null); } catch { okMine = false; }
+        Check(okMine, "RBAC agenda : assistante écrit dans son périmètre");
+        Appointment other = new Appointment();
+        other.PatientId = p.Id; other.PraticienId = "prat2"; other.RoomId = Store.Data.Rooms[0].Id;
+        other.TypeId = Store.Data.ApptTypes[0].Id;
+        other.Start = DateTime.Now.AddDays(1).ToString("yyyy-MM-dd") + "T11:00";
+        other.DurationMin = 30;
+        bool scopeRefused = false;
+        try { Store.SaveAppointment(other, false, null); }
+        catch (Exception ex) { scopeRefused = ex.Message.Contains("périmètre"); }
+        Check(scopeRefused, "RBAC agenda : assistante hors périmètre refusée (couche données)");
+
+        // praticien : ne modifie pas l'agenda d'un confrere (reglage admin defaut)
+        Store.CurrentUser = Store.Data.Users.Find(u => u.Id == "prat1");
+        bool crossRefused = false;
+        try { Store.SaveAppointment(mine, false, null); }   // RDV de prat1 modifié par prat1 : OK
+        catch { }
+        Appointment prat2Appt = new Appointment();
+        prat2Appt.PatientId = p.Id; prat2Appt.PraticienId = "prat2"; prat2Appt.RoomId = Store.Data.Rooms[0].Id;
+        prat2Appt.TypeId = Store.Data.ApptTypes[0].Id;
+        prat2Appt.Start = DateTime.Now.AddDays(1).ToString("yyyy-MM-dd") + "T15:00";
+        prat2Appt.DurationMin = 30;
+        Store.CurrentUser = Store.Data.Users.Find(u => u.Id == "prat1");
+        try { Store.SaveAppointment(prat2Appt, false, null); }
+        catch (Exception ex) { crossRefused = ex.Message.Contains("confrère") || ex.Message.Contains("autre praticien"); }
+        Check(crossRefused, "RBAC agenda : praticien ne modifie pas l'agenda d'un confrère");
+        Store.Data.Settings.AgendaPraticienCrossEdit = true;
+        bool crossNow = true;
+        try { Store.SaveAppointment(prat2Appt, true, "reglage autorisé par l'admin"); }
+        catch { crossNow = false; }
+        Check(crossNow, "RBAC agenda : réglage admin autorise l'écriture croisée");
+
+        // lecture seule de licence : aucune écriture agenda
+        Store.CurrentUser = Admin();
+        LicenseState.ReadOnly = true;
+        bool roRefused = false;
+        Appointment roAppt = new Appointment();
+        roAppt.PatientId = p.Id; roAppt.PraticienId = "prat1"; roAppt.RoomId = Store.Data.Rooms[0].Id;
+        roAppt.TypeId = Store.Data.ApptTypes[0].Id;
+        roAppt.Start = DateTime.Now.AddDays(2).ToString("yyyy-MM-dd") + "T08:00";
+        roAppt.DurationMin = 30;
+        try { Store.SaveAppointment(roAppt, false, null); }
+        catch (Exception ex) { roRefused = ex.Message.Contains("lecture seule"); }
+        Check(roRefused, "RBAC agenda : licence expirée = aucune écriture agenda (couche données)");
+        LicenseState.ReadOnly = false;
+
+        // serie : tous les 6 mois x 4, modifiee "toutes les suivantes"
+        Store.CurrentUser = Admin();
+        Appointment first = new Appointment();
+        first.PatientId = p.Id; first.PraticienId = "prat1"; first.RoomId = Store.Data.Rooms[0].Id;
+        first.TypeId = Store.Data.ApptTypes[0].Id;
+        first.Start = new DateTime(DateTime.Now.Year + 1, 3, 1).AddHours(9).ToString("yyyy-MM-ddTHH:mm");
+        first.DurationMin = 30;
+        RecurrenceRule rule = new RecurrenceRule();
+        rule.Kind = "everynmonths"; rule.Interval = 6; rule.Count = 4;
+        List<DateTime> skipped;
+        List<Appointment> created = Store.CreateSeries(first, rule, out skipped);
+        CheckEq(created.Count, 4, "Série : 4 occurrences créées (tous les 6 mois)");
+        CheckEq(created[1].StartDt.Month, 9, "Série : deuxième occurrence 6 mois plus tard");
+        CheckEq(created[3].StartDt.Year, DateTime.Now.Year + 2, "Série : dernière occurrence l'année suivante+1");
+        Check(created.TrueForAll(x => x.SeriesId == first.SeriesId), "Série : même identifiant de série");
+
+        // modification "toutes les suivantes" : decalage des occurrences a partir de la 2e
+        int moved = Store.MoveSeriesFrom(first.SeriesId, created[1].StartDt, 60, "");
+        CheckEq(moved, 3, "Série : 3 occurrences suivantes décalées");
+        CheckEq(created[1].StartDt.Hour, 10, "Série : occurrence décalée d'une heure");
+        CheckEq(created[0].StartDt.Hour, 9, "Série : première occurrence intacte");
+        int cancelled = Store.CancelSeriesFrom(first.SeriesId, created[2].StartDt, "depart en retraite");
+        CheckEq(cancelled, 2, "Série : 2 occurrences suivantes annulées");
+        Check(Store.Data.Appointments.Exists(x => x.Id == created[3].Id && x.Status == "annule"), "Série : occurrences annulées conservées en base");
+    }
+
+    // ------------------------------------------------------------------
+    // Effacement RGPD d'un patient avec agenda + migration v1.0.x.
+    // ------------------------------------------------------------------
+    static void TestAgendaGdprAndMigration()
+    {
+        // migration : un conteneur v1.0.x (sans listes agenda) s'ouvre sans perte
+        string dir = SetupDir("agendamig");
+        Vault.CreateNew(dir);
+        Store.DataDir = dir;
+        Store.Data = new AppData();
+        Store.CurrentUser = Admin();
+        Store.Data.Version = 2;
+        Store.Data.Settings.RaisonSociale = "Cabinet v102";
+        Patient old = new Patient();
+        old.Nom = "Tanguy"; old.Prenom = "Paule";
+        Store.Data.Patients.Add(old);
+        // simulation exacte d'un conteneur v1.0.2 : aucune liste agenda
+        // (les cles n'existaient pas a l'epoque = champs null au chargement)
+        Store.Data.Rooms = null;
+        Store.Data.ApptTypes = null;
+        Store.Data.WorkHours = null;
+        Store.Data.Closures = null;
+        Store.Data.Appointments = null;
+        Store.Data.ApptChanges = null;
+        Store.Data.WaitingList = null;
+        Store.Data.CallNotes = null;
+        Store.Data.Tasks = null;
+        Store.Save();
+        Store.Data = new AppData();
+        Store.Load();
+        CheckEq(Store.Data.Patients.Count, 1, "Migration agenda : patient v1.0.2 conservé");
+        Check(Store.Data.Rooms != null && Store.Data.Rooms.Count > 0, "Migration agenda : listes agenda initialisées");
+        Check(Store.Data.Appointments != null && Store.Data.WaitingList != null && Store.Data.Tasks != null, "Migration agenda : toutes les listes présentes");
+
+        // effacement RGPD avec donnees d'agenda
+        Store.CurrentUser = Admin();
+        Patient p = new Patient();
+        p.Nom = "Kessler"; p.Prenom = "Diane";
+        Store.SavePatient(p);
+        Store.Data.Users.Add(PraticienUser("prat1", "Dr Martin"));
+        Appointment a = new Appointment();
+        a.PatientId = p.Id; a.PraticienId = "prat1"; a.RoomId = Store.Data.Rooms[0].Id;
+        a.TypeId = Store.Data.ApptTypes[0].Id;
+        a.Start = DateTime.Now.AddDays(5).ToString("yyyy-MM-dd") + "T09:00";
+        a.DurationMin = 30;
+        a.Notes = "apprehensive";
+        Store.SaveAppointment(a, false, null);
+        WaitingEntry w = new WaitingEntry();
+        w.PatientId = p.Id; w.DurationMin = 30;
+        Store.SaveWaiting(w);
+        CallNote cn = new CallNote();
+        cn.PatientId = p.Id; cn.Motif = "question tarif";
+        Store.SaveCallNote(cn);
+        Task tk = new Task();
+        tk.Title = "Rappeler Kessler"; tk.PatientId = p.Id;
+        Store.SaveTask(tk);
+        Store.Save();
+
+        string pid = p.Id;
+        string apptId = a.Id;
+        Store.ErasePatient(p);
+        Check(!Store.Data.Appointments.Exists(x => x.PatientId == pid), "RGPD agenda : rendez-vous effacés");
+        Check(!Store.Data.ApptChanges.Exists(x => x.ApptId == apptId), "RGPD agenda : historique de rendez-vous effacé");
+        Check(!Store.Data.WaitingList.Exists(x => x.PatientId == pid), "RGPD agenda : liste d'attente effacée");
+        Check(!Store.Data.CallNotes.Exists(x => x.PatientId == pid), "RGPD agenda : fiches d'appel effacées");
+        Check(!Store.Data.Tasks.Exists(x => x.PatientId == pid), "RGPD agenda : tâches liées effacées");
+        bool auditClean = true;
+        foreach (AuditEntry e in Store.Data.Audit)
+            if (e.PatientId == pid || e.Summary.Contains("Kessler") || e.Summary.Contains("apprehensive")) auditClean = false;
+        Check(auditClean, "RGPD agenda : audit sans trace nominative");
+        int broken;
+        Check(Store.VerifyAuditChain(out broken), "RGPD agenda : chaîne d'audit reconstruite et intacte");
+    }
+
+    // ------------------------------------------------------------------
+    // Performance : Save() avec 5 000 patients et 40 000 rendez-vous.
+    // ------------------------------------------------------------------
+    static void TestAgendaPerf()
+    {
+        string dir = SetupDir("agendaperf");
+        Vault.CreateNew(dir);
+        Store.DataDir = dir;
+        Store.Data = new AppData();
+        Store.Data.Appointments = new List<Appointment>();
+        Store.CurrentUser = Admin();
+        for (int i = 0; i < 5000; i++)
+        {
+            Patient p = new Patient();
+            p.Nom = "Nom" + i; p.Prenom = "Prenom" + i;
+            p.NumeroDossier = (DateTime.Now.Year) + "-" + i.ToString("0000");
+            Store.Data.Patients.Add(p);
+        }
+        for (int i = 0; i < 40000; i++)
+        {
+            Appointment a = new Appointment();
+            a.Id = "perf-" + i;
+            a.PatientId = Store.Data.Patients[i % 5000].Id;
+            a.PraticienId = "prat1";
+            a.Start = "2026-06-" + (1 + i % 28).ToString("00") + "T" + (8 + i % 10).ToString("00") + ":00";
+            a.DurationMin = 30;
+            a.TypeId = "t";
+            Store.Data.Appointments.Add(a);
+        }
+        System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+        Store.Save();
+        sw.Stop();
+        double ms = sw.Elapsed.TotalMilliseconds;
+        Log("     Perf : Save() avec 5 000 patients + 40 000 rendez-vous = " + ms.ToString("0") + " ms");
+        Check(ms < 700, "Perf : Save() < 700 ms (" + ms.ToString("0") + " ms)");
+    }
+
+
+    // ------------------------------------------------------------------
+    // Facturation v1.1.0 : catalogue, factures (immuabilité, numérotation),
+    // arrondis, règlements, contre-passation, avoirs, affectations,
+    // échéanciers, débiteurs, remises en banque, journal, clôture,
+    // RGPD comptable.
+    // ------------------------------------------------------------------
+    static void TestBilling()
+    {
+        string dir = SetupDir("billing");
+        Store.CurrentUser = Admin();
+        Store.EnsureBillingLists();
+        Store.Save();
+
+        string year = DateTime.Now.Year.ToString();
+
+        // ---- RBAC facturation ----
+        Check(Store.RoleCan("assistante", "pay.write") && Store.RoleCan("praticien", "pay.write") && Store.RoleCan("admin", "pay.write"),
+            "RBAC facturation : pay.write pour les trois rôles");
+        Check(Store.RoleCan("assistante", "invoice.issue") && Store.RoleCan("praticien", "invoice.issue"),
+            "RBAC facturation : émission de facture pour tous les rôles");
+        Check(!Store.RoleCan("assistante", "pay.void") && !Store.RoleCan("assistante", "invoice.credit") &&
+              !Store.RoleCan("assistante", "catalog.write") && !Store.RoleCan("assistante", "compta.write"),
+            "RBAC facturation : annulation, avoir, catalogue et clôture refusés à l'assistante");
+
+        User assist = new User();
+        assist.Id = "assist-1"; assist.Role = "assistante"; assist.Active = true; assist.DisplayName = "Aide Test";
+
+        Patient pat = new Patient();
+        pat.Nom = "Durand"; pat.Prenom = "Paul";
+        Store.SavePatient(pat);
+
+        // ---- catalogue d'actes ----
+        CatalogActe ca = new CatalogActe();
+        ca.Libelle = "Détartrage"; ca.PrixHt = 55; ca.DureeMin = 30; ca.Categorie = "Prévention";
+        Store.SaveCatalogActe(ca, true);
+        CheckEq(Store.Catalog().Count, 1, "Catalogue : acte créé et visible");
+        Store.DeactivateCatalogActe(ca);
+        CheckEq(Store.Catalog().Count, 0, "Catalogue : acte retiré (les factures restent inchangées)");
+
+        Store.CurrentUser = assist;
+        bool denied = false;
+        try
+        {
+            CatalogActe c2 = new CatalogActe();
+            c2.Libelle = "Interdit";
+            Store.SaveCatalogActe(c2, true);
+        }
+        catch (Exception) { denied = true; }
+        Check(denied, "RBAC facturation : catalogue refusé à l'assistante (couche données)");
+        Store.CurrentUser = Admin();
+
+        // ---- arrondis : 20 scénarios vérifiés contre un calcul décimal ----
+        decimal[][] rnd = new decimal[][]
+        {
+            new decimal[] { 2, 45.505m }, new decimal[] { 3, 33.34m }, new decimal[] { 1, 0.125m },
+            new decimal[] { 7, 19.99m }, new decimal[] { 1, 250.00m }, new decimal[] { 4, 12.345m },
+            new decimal[] { 2, 0.075m }, new decimal[] { 5, 66.666m }, new decimal[] { 1, 999.995m },
+            new decimal[] { 3, 0.05m }, new decimal[] { 6, 21.215m }, new decimal[] { 1, 80.00m },
+            new decimal[] { 2, 149.995m }, new decimal[] { 10, 9.99m }, new decimal[] { 1, 0.005m },
+            new decimal[] { 8, 55.55m }, new decimal[] { 2, 123.456m }, new decimal[] { 1, 47.50m },
+            new decimal[] { 3, 3.335m }, new decimal[] { 4, 0.105m }
+        };
+        Store.Data.Settings.TvaMode = "tva";
+        Store.Data.Settings.TauxTva = 20;
+        int okRnd = 0;
+        for (int i = 0; i < rnd.Length; i++)
+        {
+            InvoiceLine l = new InvoiceLine();
+            l.Qte = (double)rnd[i][0];
+            l.PrixUnitaireHt = (double)rnd[i][1];
+            l.TvaTaux = -1;
+            List<InvoiceLine> one = new List<InvoiceLine>();
+            one.Add(l);
+            double tht, ttva, tttc;
+            InvoiceMath.Compute(one, true, 20, out tht, out ttva, out tttc);
+            decimal expLine = decimal.Round(rnd[i][0] * rnd[i][1], 2, MidpointRounding.AwayFromZero);
+            decimal expTva = decimal.Round(expLine * 20m / 100m, 2, MidpointRounding.AwayFromZero);
+            decimal expTtc = expLine + expTva;
+            if ((decimal)tht == expLine && (decimal)ttva == expTva && (decimal)tttc == expTtc) okRnd++;
+            else Log("     Arrondi " + (i + 1) + " : obtenu " + tht + "/" + ttva + "/" + tttc + " attendu " + expLine + "/" + expTva + "/" + expTtc);
+        }
+        CheckEq(okRnd, 20, "Facturation : 20 scénarios d'arrondi HT/TVA/TTC exacts au centime");
+
+        // ---- facture : brouillon, émission, immuabilité ----
+        Invoice inv1 = new Invoice();
+        inv1.PatientId = pat.Id;
+        inv1.Date = DateTime.Now.ToString("yyyy-MM-10");
+        List<InvoiceLine> lines1 = new List<InvoiceLine>();
+        lines1.Add(new InvoiceLine { Libelle = "Composite", ToothFdi = 16, Qte = 2, PrixUnitaireHt = 45.505, TvaTaux = -1 });
+        lines1.Add(new InvoiceLine { Libelle = "Détartrage", Qte = 1, PrixUnitaireHt = 55, TvaTaux = -1 });
+        Store.SaveInvoiceDraft(inv1, lines1);
+        Check(inv1.Number.Length == 0 && inv1.TotalTtc > 0, "Facture : brouillon sans numéro, total calculé");
+        Invoice issued = Store.IssueInvoice(inv1);
+        CheckEq(issued.Number, "FA-" + year + "-00001", "Facture : numéro séquentiel FA-" + year + "-00001");
+
+        bool immutable = false;
+        try { Store.SaveInvoiceDraft(issued, lines1); }
+        catch (Exception ex) { immutable = ex.Message.Contains("immuable"); }
+        Check(immutable, "Facture émise : immuable (brouillon refusé)");
+
+        bool twice = false;
+        try { Store.IssueInvoice(issued); }
+        catch (Exception ex) { twice = ex.Message.Contains("déjà"); }
+        Check(twice, "Facture émise : double émission refusée");
+
+        Invoice inv2 = new Invoice();
+        inv2.PatientId = pat.Id;
+        inv2.Date = DateTime.Now.ToString("yyyy-MM-11");
+        List<InvoiceLine> lines2 = new List<InvoiceLine>();
+        lines2.Add(new InvoiceLine { Libelle = "Extraction", Qte = 1, PrixUnitaireHt = 80, TvaTaux = -1 });
+        Store.SaveInvoiceDraft(inv2, lines2);
+        Store.IssueInvoice(inv2);
+        CheckEq(inv2.Number, "FA-" + year + "-00002", "Facture : numérotation séquentielle sans trou");
+
+        double ttc1 = inv1.TotalTtc;
+
+        // ---- avoir ----
+        CreditNote note = Store.IssueCreditNote(inv1, 50, "Erreur de saisie");
+        CheckEq(note.Number, "AV-" + year + "-00001", "Avoir : numéro AV séquentiel");
+        CheckEq(Store.InvoiceDue(inv1), QuoteMath.Round2(ttc1 - 50), "Avoir : reste dû réduit du montant de l'avoir");
+
+        bool overCredit = false;
+        try { Store.IssueCreditNote(inv1, ttc1 + 500, "trop"); }
+        catch (Exception ex) { overCredit = ex.Message.Contains("dépasse"); }
+        Check(overCredit, "Avoir : montant supérieur à la facture refusé");
+
+        Store.CurrentUser = assist;
+        bool creditDenied = false;
+        try { Store.IssueCreditNote(inv1, 10, "interdit"); }
+        catch (Exception) { creditDenied = true; }
+        Check(creditDenied, "RBAC facturation : avoir refusé à l'assistante (couche données)");
+        Store.CurrentUser = Admin();
+
+        // ---- règlements et acquittement ----
+        double dueBefore = Store.InvoiceDue(inv1);
+        Payment pay1 = new Payment();
+        pay1.PatientId = pat.Id; pay1.Date = DateTime.Now.ToString("yyyy-MM-12");
+        pay1.Montant = 60; pay1.Mode = "especes"; pay1.InvoiceId = inv1.Id;
+        Store.SavePayment(pay1);
+        CheckEq(Store.PaidTotal(inv1.Id), 60.0, "Règlement : encaissement compté sur la facture");
+        CheckEq(Store.InvoiceDue(inv1), QuoteMath.Round2(dueBefore - 60), "Règlement : reste dû mis à jour");
+        Check(inv1.Status == "emise", "Facture : émise tant qu'il reste un solde");
+
+        Payment pay2 = new Payment();
+        pay2.PatientId = pat.Id; pay2.Date = DateTime.Now.ToString("yyyy-MM-13");
+        pay2.Montant = dueBefore - 60; pay2.Mode = "cheque";
+        pay2.ChequeBanque = "Crédit du Test"; pay2.ChequeNumero = "1234567";
+        Store.SavePayment(pay2);
+        Check(inv1.Status == "acquittee" && inv1.PaidAt.Length > 0, "Facture : acquittée après règlement complet");
+        double balanceAfterFull = Store.PatientBalance(pat.Id);
+
+        // ---- annulation par contre-passation ----
+        Store.VoidPayment(pay2, "chèque sans provision");
+        Check(pay2.Voided && pay2.VoidReason == "chèque sans provision", "Annulation : règlement marqué annulé avec motif");
+        // pay1 + pay2 + l'écriture de contre-passation = 3 ; l'avoir est une
+        // pièce à part (CreditNote), pas un règlement.
+        Check(Store.Data.Payments.Count == 3, "Annulation : contre-passation créée (l'historique reste complet)");
+        CheckEq(Store.PatientBalance(pat.Id), QuoteMath.Round2(balanceAfterFull + pay2.Montant),
+            "Annulation : le solde du patient reflète la contre-passation");
+        Check(inv1.Status == "emise", "Annulation : la facture redevient non acquittée");
+
+        // ---- affectation automatique sur factures ouvertes ----
+        Payment pay3 = new Payment();
+        pay3.PatientId = pat.Id; pay3.Date = DateTime.Now.ToString("yyyy-MM-14");
+        pay3.Montant = 100; pay3.Mode = "carte";
+        Store.SavePayment(pay3);
+        List<PayAlloc> allocs = Store.AutoAllocate(pay3);
+        CheckEq(allocs.Count, 2, "Affectation : répartie sur les deux factures ouvertes");
+        double sumAlloc = 0;
+        foreach (PayAlloc a in allocs) sumAlloc += a.Montant;
+        CheckEq(QuoteMath.Round2(sumAlloc), 100.0, "Affectation : la somme imputée vaut exactement le règlement");
+
+        // ---- échéancier depuis un devis accepté ----
+        Quote q = new Quote();
+        q.PatientId = pat.Id; q.Objet = "Prothèse";
+        List<QuoteLine> ql = new List<QuoteLine>();
+        ql.Add(new QuoteLine { Libelle = "Couronne", Qte = 1, PrixUnitaireHt = 1000, TvaTaux = 0 });
+        Store.SaveQuote(q, ql);
+        Store.SetQuoteStatus(q, "accepte");
+        List<PayPlanEntry> plan = Store.GeneratePayPlan(q, 3, 1, 30);
+        double planSum = 0;
+        foreach (PayPlanEntry e in plan) planSum += e.Montant;
+        CheckEq(plan.Count, 3, "Échéancier : 3 échéances (acompte + 2 mensualités)");
+        CheckEq(QuoteMath.Round2(planSum), 1000.0, "Échéancier : la somme des échéances vaut exactement le devis");
+        CheckEq(QuoteMath.Round2(plan[0].Montant), 300.0, "Échéancier : acompte de 30 %");
+        Store.MarkPlanEntryPaid(plan[0], null);
+        Check(plan[0].Regle && plan[0].PaidAt.Length > 0, "Échéancier : échéance marquée réglée");
+
+        // ---- débiteurs et relances ----
+        List<Store.DebtorInfo> debtors = Store.Debtors();
+        Check(debtors.Count == 1 && debtors[0].PatientId == pat.Id, "Débiteurs : patient avec reste dû détecté");
+        ReminderLetter rem = new ReminderLetter();
+        rem.PatientId = pat.Id; rem.Niveau = 1;
+        Store.SaveReminderLetter(rem);
+        List<Store.DebtorInfo> debtors2 = Store.Debtors();
+        Check(debtors2.Count == 1 && debtors2[0].LastReminderLevel == 1, "Relance : niveau 1 historisé sur le débiteur");
+
+        // ---- remise en banque ----
+        Payment cash1 = new Payment();
+        cash1.PatientId = pat.Id; cash1.Date = DateTime.Now.ToString("yyyy-MM-15");
+        cash1.Montant = 60; cash1.Mode = "especes";
+        Store.SavePayment(cash1);
+        Payment cash2 = new Payment();
+        cash2.PatientId = pat.Id; cash2.Date = DateTime.Now.ToString("yyyy-MM-16");
+        cash2.Montant = 40; cash2.Mode = "especes";
+        Store.SavePayment(cash2);
+        List<Payment> toDeposit = Store.UndepositedPayments("especes");
+        // pay1 (60 EUR) n'a jamais été remis : 3 règlements en espèces en
+        // attente, 160 EUR au total.
+        CheckEq(toDeposit.Count, 3, "Remise : 3 règlements en espèces à remettre");
+        BankDeposit dep = Store.CreateDeposit("especes", toDeposit);
+        CheckEq(dep.Number, "RB-" + year + "-00001", "Remise : numéro RB séquentiel");
+        CheckEq(dep.Total, 160.0, "Remise : total exact des règlements remis");
+        CheckEq(Store.UndepositedPayments("especes").Count, 0, "Remise : plus aucun règlement en attente");
+        Store.ReconcileDeposit(dep, 160, DateTime.Now.ToString("yyyy-MM-17"));
+        CheckEq(dep.ReconciledAmount, 160.0, "Remise : rapprochement bancaire enregistré");
+
+        // ---- journal recettes/dépenses ----
+        LedgerEntry le = new LedgerEntry();
+        le.Kind = "depense"; le.Categorie = "Fournitures"; le.Libelle = "Gants"; le.Montant = 25;
+        Store.SaveLedgerEntry(le);
+        CheckEq(Store.Data.Ledger.Count, 1, "Journal : dépense enregistrée");
+        Store.CurrentUser = assist;
+        bool ledgerDenied = false;
+        try
+        {
+            LedgerEntry le2 = new LedgerEntry();
+            le2.Kind = "depense"; le2.Libelle = "Interdit"; le2.Montant = 1;
+            Store.SaveLedgerEntry(le2);
+        }
+        catch (Exception) { ledgerDenied = true; }
+        Check(ledgerDenied, "RBAC facturation : journal refusé à l'assistante (couche données)");
+        Store.CurrentUser = Admin();
+
+        // ---- clôture mensuelle ----
+        string closedYm = DateTime.Now.ToString("yyyy-MM");
+        Store.CloseMonth(closedYm);
+        Check(Store.MonthClosed(closedYm), "Clôture : période verrouillée");
+        bool closedDenied = false;
+        try
+        {
+            Payment late = new Payment();
+            late.PatientId = pat.Id; late.Date = DateTime.Now.ToString("yyyy-MM-18");
+            late.Montant = 10; late.Mode = "especes";
+            Store.SavePayment(late);
+        }
+        catch (Exception ex) { closedDenied = ex.Message.Contains("clôturée"); }
+        Check(closedDenied, "Clôture : plus aucun règlement possible sur la période close");
+        Store.CloseMonth(closedYm);
+        CheckEq(Store.Data.ClosedMonths.Count, 1, "Clôture : appel répété sans effet (déjà close)");
+        // retour au mois courant ouvert pour la suite des tests
+        Store.Data.ClosedMonths.Remove(closedYm);
+
+        // ---- RGPD comptable : pièces conservées anonymisées ----
+        Patient pat2 = new Patient();
+        pat2.Nom = "Blanc"; pat2.Prenom = "Marie";
+        Store.SavePatient(pat2);
+        // facture en franchise de TVA (couvre aussi ce mode de calcul)
+        Store.Data.Settings.TvaMode = "franchise";
+        Invoice inv3 = new Invoice();
+        inv3.PatientId = pat2.Id;
+        inv3.Date = DateTime.Now.ToString("yyyy-MM-05");
+        List<InvoiceLine> lines3 = new List<InvoiceLine>();
+        lines3.Add(new InvoiceLine { Libelle = "Consultation", Qte = 1, PrixUnitaireHt = 30, TvaTaux = -1 });
+        Store.SaveInvoiceDraft(inv3, lines3);
+        Store.IssueInvoice(inv3);
+        Payment pay4 = new Payment();
+        pay4.PatientId = pat2.Id; pay4.Date = DateTime.Now.ToString("yyyy-MM-06");
+        pay4.Montant = 10; pay4.Mode = "especes";
+        Store.SavePayment(pay4);
+        ReminderLetter rem2 = new ReminderLetter();
+        rem2.PatientId = pat2.Id; rem2.Niveau = 2;
+        Store.SaveReminderLetter(rem2);
+        string pat2Id = pat2.Id;
+        Store.ErasePatient(pat2);
+        Invoice anonInv = Store.Data.Invoices.Find(i => i.Id == inv3.Id);
+        Payment anonPay = Store.Data.Payments.Find(x => x.Id == pay4.Id);
+        Check(anonInv != null && anonInv.PatientName == "Patient effacé (RGPD)",
+            "RGPD comptable : facture conservée anonymisée (obligation légale)");
+        Check(anonPay != null && anonPay.PatientName == "Patient effacé (RGPD)",
+            "RGPD comptable : règlement conservé anonymisé");
+        CheckEq(anonInv.TotalTtc, 30.0, "RGPD comptable : montant de la facture intact");
+        Check(Store.Data.PayPlan.FindAll(e => e.PatientId == pat2Id).Count == 0 &&
+              Store.Data.Reminders.FindAll(r => r.PatientId == pat2Id).Count == 0,
+            "RGPD comptable : échéanciers et relances nominatives supprimés");
+        bool noName = true;
+        foreach (AuditEntry e2 in Store.Data.Audit)
+            if (e2.Summary != null && e2.Summary.IndexOf("Blanc", StringComparison.OrdinalIgnoreCase) >= 0) noName = false;
+        Check(noName, "RGPD comptable : aucun nom du patient dans le journal d'audit après effacement");
+    }
     static bool EqualsBytes(byte[] a, byte[] b)
     {
         if (a == null || b == null || a.Length != b.Length) return false;

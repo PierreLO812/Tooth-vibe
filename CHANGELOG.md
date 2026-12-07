@@ -1,5 +1,85 @@
 # Changelog
 
+## 1.1.0 — Agenda, facturation et modules cliniques
+
+### Agenda (nouveau module)
+- Agenda multi-praticiens : vues jour / semaine / mois, **périmètre par
+  praticien** (chaque praticien ne voit et ne modifie que ses rendez-vous ;
+  l'administrateur voit tout), rendez-vous tout(status : prévu, honoré,
+  absent, annulé), raison, notes.
+- **Recherche de créneaux libres** avec filtres praticien / type de
+  rendez-vous, **rappel des créneaux de la semaine** dans la page d'accueil.
+- Gestion des **absences et congés** par praticien (plages horaires).
+- **Tâches de cabinet** avec échéances (dont création automatique « Retour de
+  laboratoire » à l'envoi d'une commande laboratoire).
+- Jours fériés français calculés (y compris lundi de Pâques, jours du
+  1er/8 mai, 14 juillet, 11 novembre, Noël, etc.) — le lundi de Pâques est
+  bien férié, le mardi suivant ne l'est pas (testé).
+
+### Facturation (nouveau module)
+- **Catalogue d'actes** (nom, tarif, tarif urgence, durée par défaut),
+  **facturation française** : numérotation FA-année-séquentiel, mentions
+  TVA ou **franchise « TVA non applicable, art. 293 B du CGI »**, facture
+  acquittée le cas échéant.
+- **Brouillon modifiable, facture émise immuable** ; avoirs numérotés AV,
+  plafonnés au total payé (une assistante ne peut pas émettre d'avoir) ;
+  contre-passation des règlements avec motif obligatoire.
+- **Règlements multi-modes** (chèque, virement, CB, espèces, autre),
+  affectation manuelle ou automatique aux factures, **bordereau de remise
+  de chèques**, lettrage/rapprochement.
+- **Échéanciers de paiement** (paiement en plusieurs fois, somme exacte
+  garantie), **liste des débiteurs** avec lettres de relance (3 niveaux),
+  **journal de caisse**, **clôture mensuelle** (période close =
+  écriture refusée).
+- Arrondis en décimal (20 scénarios testés contre le calcul double) :
+  les totaux ne dérivent jamais d'un centime.
+
+### Modules cliniques (dossier patient)
+- **Courriers** : éditeur avec 6 modèles préremplis, fusion automatique
+  (cabinet, patient, praticien, date), archivage chiffré dans le dossier,
+  impression et envoi par e-mail via le logiciel de messagerie du poste.
+- **Ordonnances** : bandeau allergies, **bizone** praticien haut /
+  patient bas (impression) ou simple, avec avertissement honnête : ce
+  document n'est pas une ordonnance sécurisée au sens réglementaire.
+- **Commandes laboratoire** : numérotation LB-année-séquentiel, suivi
+  envoyé / reçu / à refaire, tâche de retour automatique, fiche de
+  traçabilité imprimable.
+- **Plans de traitement** : numérotation des séances par ligne de devis,
+  planification en un clic (crée les rendez-vous, évite les conflits,
+  rappelle les conflits résiduels), statut de ligne (proposé, accepté,
+  planifié, réalisé), **empreinte de signature** sur le devis,
+  transformation en facture des lignes réalisées.
+
+### Tableau de bord
+- **Statistiques** : CA facturé / encaissé / reste à encaisser, panier
+  moyen, nombre de factures, nouveaux patients, conversion des devis,
+  taux d'absence, échéances à 30 jours ; graphique (CA, rendez-vous par
+  praticien, actes facturés top 10), export CSV. Le CA n'est pas ventilé
+  par praticien (limitation documentée).
+
+### RGPD et comptabilité
+- L'effacement d'un patient **anonymise les pièces comptables** (factures,
+  avoirs, règlements conservés mais détachés de l'identité — obligation de
+  conservation comptable) et **supprime** échéanciers et relances.
+- L'export patient inclut factures, règlements, avoirs, échéanciers,
+  courriers, ordonnances et commandes laboratoire.
+
+### Corrections
+- Correction d'affichage sur les grilles et les messages d'agenda
+  (accents, périmètre).
+- **Performances** : sauvegarde du conteneur réécrite — sérialiseur à
+  accesseurs compilés et chiffrement AES natif (CryptoAPI) au lieu du
+  chiffrement managé : `Save()` avec 5 000 patients et 40 000 rendez-vous
+  passe de plusieurs secondes à **~460 ms** (seuil garanti 700 ms, testé).
+- **Arrondis comptables** : les totaux de facture sont calculés en
+  arithmétique décimale (plus aucune dérive d'un centime sur les
+  demi-centimes, 20 scénarios testés) ; les règlements non rattachés à une
+  facture sont imputés automatiquement aux factures ouvertes (de la plus
+  ancienne à la plus récente, le reliquat reste un acompte) ; l'annulation
+  d'un règlement met à jour le statut « acquittée » des factures concernées.
+- Jours fériés : le dimanche de Pâques apparaît dans le calendrier en plus
+  du lundi.
+
 ## 1.0.2 — Correction du bug bloquant de l'assistant
 
 ### Premier lancement

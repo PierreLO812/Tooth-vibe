@@ -1,5 +1,15 @@
 # ToothVibe — Cahier des charges v1
 
+> **Addendum v1.1.0 (décembre 2025)** : le périmètre évolue. L'agenda, la
+> facturation cabinet (factures, règlements, avoirs, relances, clôture
+> mensuelle), les courriers, les ordonnances et le suivi laboratoire sont
+> **désormais dans le périmètre** (décision éditeur) ; les mentions
+> « ne pas ajouter d'agenda » / « comptabilité » de la section 3.2 et de
+> l'instruction 6 du §13 sont **annulées** pour ces modules. Tout le reste du
+> hors-périmètre (Sécu, DMP, diagnostic automatique, cloud, SMS de rappel
+> automatique) reste en vigueur. Voir `PROMPT_v1.1.0_agenda_logos.md`,
+> `docs/decisions.md` et `CHANGELOG.md`.
+
 **Logiciel de cabinet dentaire, open source, local-first, multi-postes via NAS.**  
 Ce document est le brief unique de l’agent de code (T3 Code / GLM). Il fait foi. En cas de doute, respecter le hors-périmètre, la sécurité et les critères d’acceptation. Ne pas inventer de fonctionnalité clinique, de connexion Sécu, ni de détection automatique de caries.
 

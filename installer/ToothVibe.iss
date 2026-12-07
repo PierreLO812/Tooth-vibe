@@ -10,7 +10,7 @@
 ; =====================================================================
 
 #define AppName ToothVibe
-#define AppVersion "1.0.2"
+#define AppVersion "1.1.0"
 #define AppPublisher "ToothVibe"
 #define AppExeName "ToothVibe.exe"
 

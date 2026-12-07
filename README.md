@@ -3,9 +3,10 @@
 **Logiciel de gestion pour cabinet dentaire — simple, léger, chiffré, installé en un double-clic.**
 
 ToothVibe est un logiciel Windows autonome pour praticiens dentistes : dossiers patients,
-schéma dentaire interactif (numérotation FDI), imagerie 2D et DICOM, scans 3D, gestion du
-stock, devis, conseiller IA optionnel — et **toutes les données chiffrées sur le disque**
-(AES-256). Aucune dépendance externe : un seul exécutable d'environ 330 Ko.
+schéma dentaire interactif (numérotation FDI), imagerie 2D et DICOM, scans 3D, agenda
+multi-praticiens, facturation française, courriers et ordonnances, gestion du stock,
+devis, tableau de bord, conseiller IA optionnel — et **toutes les données chiffrées sur
+le disque** (AES-256). Aucune dépendance externe : un seul exécutable d'environ 330 Ko.
 
 ---
 
@@ -88,7 +89,14 @@ signature **n'est jamais livrée ni archivée dans ce dépôt**.
 
 | Module | Ce que vous pouvez faire |
 |---|---|
-| **Patients** | Fiches complètes (coordonnées, NIR facultatif, allergies, antécédents), recherche tolérante aux fautes de frappe, import CSV, export RGPD (ZIP : résumé PDF + JSON + fichiers d'origine), effacement définitif vérifié sans orphelins. |
+| **Agenda** | Vues jour / semaine / mois, **périmètre par praticien** (chacun ne voit que ses rendez-vous ; l'administrateur voit tout), statuts (prévu, honoré, absent, annulé), recherche de créneaux libres, absences et congés, jours fériés français, tâches de cabinet avec échéances. |
+| **Facturation** | Catalogue d'actes, factures numérotées FA-année-séquence (brouillon modifiable, **émission immuable**), mentions TVA ou franchise « TVA non applicable, art. 293 B du CGI », avoirs plafonnés, règlements multi-modes avec bordereau de remise de chèques et rapprochement, échéanciers de paiement, lettres de relance (3 niveaux), journal de caisse, clôture mensuelle. |
+| **Courriers** | Éditeur avec 6 modèles préremplis, fusion automatique (cabinet, patient, praticien), archivage chiffré, impression et envoi par votre logiciel de messagerie. |
+| **Ordonnances** | Bandeau allergies, impression bizone praticien/patient (ou simple) avec avertissement : document d'aide, pas une ordonnance sécurisée au sens réglementaire. |
+| **Laboratoires** | Commandes numérotées LB-année-séquence, suivi envoyé/reçu/à refaire, tâche de retour automatique, fiche de traçabilité. |
+| **Plans de traitement** | Séances numérotées par ligne de devis, planification en un clic (crée les rendez-vous), statuts (proposé/accepté/planifié/réalisé), empreinte de signature, facturation des lignes réalisées. |
+| **Tableau de bord** | CA facturé/encaissé/reste, panier moyen, nouveaux patients, conversion des devis, taux d'absence, échéances à 30 jours, graphiques, export CSV. |
+| **Patients** | Fiches complètes (coordonnées, NIR facultatif, allergies, antécédents), recherche tolérante aux fautes de frappe, import CSV, export RGPD (ZIP : résumé PDF + JSON + fichiers d'origine), effacement définitif vérifié sans orphelins (les pièces comptables restent anonymisées : obligation de conservation). |
 | **Odontogramme** | FDI interactif (adulte / enfant / mixte) : statut par dent, caries et restaurations face par face (M-O-D-V-L), notes, historique des actes par dent. |
 | **Imagerie 2D** | Panoramiques, rétro-alvéolaires, photos : zoom, rotation, négatif, luminosite/contraste, annotations sauvegardées. DICOM : le fichier d'origine est conservé, fenêtrage luminosité/contraste, export anonymisé. |
 | **Scans 3D** | STL / OBJ / PLY : rotation, zoom, mesures en millimètres, comparatif côte à côte de deux scans. |
@@ -119,7 +127,7 @@ Le script compile l'application (`app.rsp`, C# 5 / WinForms / .NET Framework 4,
 tests (`tests.rsp`), puis signe
 facultativement avec `signtool` si `TV_SIGN_CERT` est défini.
 
-### Tests automatiques (271 assertions)
+### Tests automatiques (407 assertions)
 
 ```
 dist\ToothVibe.Tests.exe
@@ -133,7 +141,12 @@ chaîne d'audit, sauvegarde/restauration (dont planning lundi/1er du mois et
 bascule lecture seule sur coupure), verrou NAS (poste distant, orphelin, même
 poste), licences (valide, courtoisie, périmée, falsifiée, essai), calculs de
 devis et arrondis, pseudonymisation (incl. NIR), ZIP/PDF, magasin de fichiers
-chiffrés et liste blanche d'ouverture externe. Le rapport est écrit
+chiffrés et liste blanche d'ouverture externe, **agenda** (conflits, périmètre
+praticien, fériés, absences, performances), **facturation** (catalogue, 20
+scénarios d'arrondi décimal, numérotation FA/AV/RB, immuabilité, avoirs,
+règlements, contre-passation, échéanciers, débiteurs, clôture mensuelle,
+RGPD comptable) et **modules cliniques** (courriers, ordonnances,
+laboratoires). Le rapport est écrit
 dans `toothvibe_selftest.txt`, le code de sortie vaut le nombre d'échecs.
 
 ## Licence du code

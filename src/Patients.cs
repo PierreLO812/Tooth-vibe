@@ -482,11 +482,14 @@ namespace ToothVibe
 
             // ---------------- onglets ----------------
             tabs.TabPages.Add(BuildOverview());
+            tabs.TabPages.Add(BuildAppointmentsTab());
             tabs.TabPages.Add(BuildOdonto());
             tabs.TabPages.Add(BuildGallery("Imagerie", "imaging", "Importer des images (DICOM non compresse, JPG, PNG)"));
             tabs.TabPages.Add(BuildGallery("Scans 3D", "scan3d", "Importer des scans (STL, PLY, OBJ)"));
             tabs.TabPages.Add(BuildGallery("Documents", "document", "Importer des documents (PDF, images, courriers)"));
             tabs.TabPages.Add(BuildQuotes());
+            tabs.TabPages.Add(ClinicTabs.LettersTab(_patient));
+            tabs.TabPages.Add(ClinicTabs.PrescriptionsTab(_patient));
             tabs.TabPages.Add(BuildConsents());
             tabs.TabPages.Add(BuildAudit());
         }
@@ -515,6 +518,22 @@ namespace ToothVibe
                 _alertBar.Visible = false;
                 _alertBar.Height = 0;
             }
+            // prochain rendez-vous : rappel discret a l'ouverture du dossier
+            Appointment next = null;
+            foreach (Appointment a in Store.ApptsForPatient(_patient.Id))
+            {
+                if (!a.Active || a.StartDt < DateTime.Now) continue;
+                if (next == null || a.StartDt < next.StartDt) next = a;
+            }
+            if (next != null && !_alertBar.Visible)
+            {
+                _alertBar.Visible = true;
+                _alertBar.Height = 30;
+                _alertBar.BackColor = Theme.PrimaryLight;
+                _alertBar.ForeColor = Theme.Primary;
+                _alertBar.Text = "Prochain rendez-vous : " + next.StartDt.ToString("dddd dd MMMM à HH:mm", CultureInfo.CurrentCulture) +
+                    " (" + Store.ApptTypeLabel(next.TypeId) + ")";
+            }
         }
 
         private void Reload()
@@ -523,6 +542,58 @@ namespace ToothVibe
             if (_patient == null) { _host.NavTo("patients"); return; }
             UpdateHeader();
             RefreshOverview();
+        }
+
+        // ---------------- Rendez-vous du patient ----------------
+
+        private TabPage BuildAppointmentsTab()
+        {
+            TabPage page = new TabPage("Rendez-vous");
+            page.BackColor = Theme.Bg;
+            DataGridView grid = new DataGridView();
+            grid.Dock = DockStyle.Fill;
+            grid.BackgroundColor = Theme.Panel;
+            grid.BorderStyle = BorderStyle.None;
+            grid.RowHeadersVisible = false;
+            grid.AllowUserToAddRows = false;
+            grid.ReadOnly = true;
+            grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            grid.DefaultCellStyle.Font = new Font("Segoe UI", 9.5f);
+            grid.DefaultCellStyle.SelectionBackColor = Theme.PrimaryLight;
+            grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252);
+            grid.GridColor = Theme.Border;
+            grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            grid.ColumnHeadersDefaultCellStyle.BackColor = Theme.Panel;
+            grid.ColumnHeadersDefaultCellStyle.ForeColor = Theme.Muted;
+            grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Theme.Panel;
+            grid.EnableHeadersVisualStyles = false;
+            grid.ColumnHeadersHeight = 30;
+            grid.Columns.Add("date", "Date");
+            grid.Columns.Add("heure", "Heure");
+            grid.Columns.Add("type", "Type");
+            grid.Columns.Add("praticien", "Praticien");
+            grid.Columns.Add("statut", "Statut");
+            grid.Columns.Add("motif", "Motif (si annulé/absent)");
+            grid.Columns["motif"].FillWeight = 140;
+            page.Controls.Add(grid);
+
+            foreach (Appointment a in Store.ApptsForPatient(_patient.Id))
+            {
+                User pr = Store.Data.Users.Find(u => u.Id == a.PraticienId);
+                int idx = grid.Rows.Add(a.StartDt.ToString("dd/MM/yyyy"), a.StartDt.ToString("HH:mm"),
+                    Store.ApptTypeLabel(a.TypeId), pr != null ? pr.DisplayName : "-",
+                    AgendaPage.StatusLabel(a.Status), a.CancelReason);
+                if (!a.Active) grid.Rows[idx].DefaultCellStyle.ForeColor = Theme.Muted;
+            }
+            if (Store.ApptsForPatient(_patient.Id).Count == 0)
+            {
+                Label none = Ui.Muted("Aucun rendez-vous enregistré pour ce patient.");
+                none.Dock = DockStyle.Top;
+                none.Padding = new Padding(18, 8, 18, 0);
+                page.Controls.Add(none);
+            }
+            return page;
         }
 
         // ---------------- Aperçu ----------------

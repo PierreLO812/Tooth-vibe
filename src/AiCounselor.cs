@@ -145,7 +145,7 @@ namespace ToothVibe
             Settings s = Store.Data.Settings;
             if (!s.AiEnabled || string.IsNullOrEmpty(s.AiKey))
             {
-                Ui.Error(this, "Le conseiller IA n'est pas encore configure.\n\nPour l'activer :\n1. Ouvrez Paramètrès (role administrateur)\n2. Renseignez l'URL du fournisseur (ex : https://api.mistral.ai/v1), le modèle et la cle\n3. Activez le conseiller\n\nToothVibe reste pleinement utilisable sans le conseiller IA.");
+                Ui.Error(this, "Le conseiller IA n'est pas encore configure.\n\nPour l'activer :\n1. Ouvrez Paramètres (role administrateur)\n2. Renseignez l'URL du fournisseur (ex : https://api.mistral.ai/v1), le modèle et la cle\n3. Activez le conseiller\n\nToothVibe reste pleinement utilisable sans le conseiller IA.");
                 return;
             }
             if (string.IsNullOrEmpty(_input.Text.Trim()) && _patient == null)
