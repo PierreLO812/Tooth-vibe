@@ -1,5 +1,79 @@
 # Changelog
 
+## 1.1.1 — Correctifs de blocage et durcissement
+
+### Corrections critiques
+- **Téléphones des patients** : le champ avait été renommé avec accent en
+  1.1.0 (« Téléphone »), ce qui vidait les numéros à l'ouverture d'une base
+  1.0.x et les effaçait définitivement au premier enregistrement. Le champ
+  redevient « Telephone » (clé JSON 1.0.x, jamais d'accent), et les rares
+  bases sauvegardées pendant la fenêtre 1.1.0 sont relues sans perte
+  (clé accentuée convertie à la volée à chaque lecture). Testé dans les
+  deux sens.
+- **Générateur de licences retiré du dépôt public** : `private-tools/` est
+  supprimé du dépôt **et de tout l'historique git** (réécriture + push
+  forcé). L'outil reste chez l'éditeur, hors livraison. La clé privée de
+  signature n'a jamais été archivée dans le dépôt.
+- **Fenêtre de rendez-vous** : le dialogue travaille désormais sur une
+  **copie** — « Fermer » ne modifie plus le rendez-vous réel (et plus rien
+  ne peut être persisté sans passer par l'audit). Les déplacements
+  (glisser-déposer, Ctrl+Z/Y, dialogue) sont **historisés** : entrée
+  `appt.move` dans l'audit + détail (ancien → nouveau) dans l'historique
+  du rendez-vous. Une fermeture sans modification n'écrit plus rien.
+
+### Agenda
+- **Jours fériés** : plus aucune duplication à chaque lancement (les
+  doublons créés par les versions précédentes sont automatiquement
+  nettoyés au démarrage).
+- **Séries récurrentes** : une occurrence qui tombe sur un créneau déjà
+  occupé est **sautée et signalée**, jamais posée en silence avec
+  dérogation automatique ; la première occurrence suit la règle normale
+  (un conflit non confirmé empêche la série).
+
+### Facturation
+- Les **brouillons ne sont plus des dettes** : seules les factures émises
+  (numérotées) alimentent la liste des débiteurs ; une relance est
+  impossible sans facture émise impayée.
+- **Pas d'antidatage ni de postdatage** : date de facture et date de
+  règlement refusées dans le futur (l'émission se fait au jour réel) ;
+  les mois clôturés restent bloqués.
+- **Devis : arithmétique décimale** (alignée sur les factures) — plus
+  aucune dérive d'un centime (2 × 45,505 = 91,01 HT, TVA 18,20).
+
+### Multi-postes / NAS
+- Un poste qui **sort de veille** alors qu'un autre poste a repris son
+  verrou stale ne peut plus écraser le travail de l'autre : le verrou est
+  signé d'un jeton par session, vérifié avant chaque écriture ; en cas de
+  reprise, le poste réveillé passe en **lecture seule avec message**.
+  Testé (conteneur intact, écriture refusée).
+
+### Juridique
+- **Mention de TVA** : nouveau régime par défaut « Exonéré de TVA,
+  art. 261-4-1° du CGI (actes médicaux) », la franchise art. 293 B reste
+  disponible (micro-entreprise), et la **mention affichée est modifiable
+  en paramètres** — à valider avec l'expert-comptable du cabinet.
+- **Ordonnances** : le **RPPS du praticien** (paramétrable par compte) est
+  figuré sur l'impression, la **date d'émission** et la **date de
+  naissance du patient** apparaissent ; le terme « bizone » est remplacé
+  par « impression à deux volets » pour éviter la confusion avec
+  l'ordonnance ALD. L'avertissement « pas une ordonnance sécurisée » est
+  conservé.
+- **Attestations** : le **signataire est un praticien** (sélection dans
+  l'éditeur de courrier) — une assistante peut préparer le courrier mais
+  l'attestation part au nom du praticien, jamais au sien.
+
+### Comptes
+- Champ **RPPS** par utilisateur (saisi à la création ou modifié par
+  l'administrateur, audité).
+
+### Tests
+- Nouvelle suite « modules cliniques » : courriers (signataire, archivage
+  chiffré, RGPD), ordonnances (RPPS, date, refus assistante),
+  laboratoires (numérotation, tâche de retour), plans de traitement
+  (séance, statut, signature), téléphone hérité, copie de travail du
+  rendez-vous, série en conflit, fériés dédoublonnés, brouillons/dettes,
+  antidatage, devis décimaux, verrou NAS en veille.
+
 ## 1.1.0 — Agenda, facturation et modules cliniques
 
 ### Agenda (nouveau module)

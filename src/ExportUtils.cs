@@ -290,7 +290,7 @@ namespace ToothVibe
             lines.Add(new PdfLine("Numéro de dossier : " + p.NumeroDossier, 10, false));
             if (!string.IsNullOrEmpty(p.DateNaissance)) lines.Add(new PdfLine("Date de naissance : " + p.DateNaissance, 10, false));
             if (!string.IsNullOrEmpty(p.Sexe) && p.Sexe != "non_renseigne") lines.Add(new PdfLine("Sexe : " + Labels.Sexe(p.Sexe), 10, false));
-            if (!string.IsNullOrEmpty(p.Téléphone)) lines.Add(new PdfLine("Téléphone : " + p.Téléphone, 10, false));
+            if (!string.IsNullOrEmpty(p.Telephone)) lines.Add(new PdfLine("Téléphone : " + p.Telephone, 10, false));
             if (!string.IsNullOrEmpty(p.Email)) lines.Add(new PdfLine("E-mail : " + p.Email, 10, false));
             if (!string.IsNullOrEmpty(p.Allergies)) lines.Add(new PdfLine("Allergies : " + p.Allergies, 10, false));
             lines.Add(new PdfLine("", 6, false));

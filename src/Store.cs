@@ -294,6 +294,17 @@ namespace ToothVibe
             EnsureAgendaDefaults();
         }
 
+        // Bases sauvegardees pendant la fenetre v1.1.0 (champ « Téléphone »
+        // accentue) : la cle est renommee a la volee vers « Telephone »,
+        // le nom utilise depuis la v1.0. Aucun numero n'est perdu.
+        private static string FixLegacyJson(string json)
+        {
+            if (json == null) return json;
+            if (json.IndexOf("\"Téléphone\":", StringComparison.Ordinal) >= 0)
+                json = json.Replace("\"Téléphone\":", "\"Telephone\":");
+            return json;
+        }
+
         private static bool LoadContainer(string path)
         {
             try
@@ -301,7 +312,7 @@ namespace ToothVibe
                 byte[] boxed = File.ReadAllBytes(path);
                 byte[] plain;
                 if (!AesBox.TryDecrypt(Vault.MasterKey, boxed, out plain)) return false;
-                AppData loaded = _json.Deserialize<AppData>(Encoding.UTF8.GetString(plain));
+                AppData loaded = _json.Deserialize<AppData>(FixLegacyJson(Encoding.UTF8.GetString(plain)));
                 if (loaded == null) return false;
                 Data = loaded;
                 if (Data.Version < 2) Data.Version = 2;
@@ -317,7 +328,7 @@ namespace ToothVibe
             try
             {
                 string text = File.ReadAllText(legacyPath, Encoding.UTF8);
-                AppData loaded = _json.Deserialize<AppData>(text);
+                AppData loaded = _json.Deserialize<AppData>(FixLegacyJson(text));
                 if (loaded == null) throw new Exception("JSON illisible.");
                 Data = loaded;
                 Data.Version = 2;
@@ -411,6 +422,20 @@ namespace ToothVibe
                 }
                 return;
             }
+            // Verrou NAS : un poste sorti de veille dont le verrou a ete repris
+            // ne doit jamais ecraser le travail de l'autre poste.
+            if (!NasLock.EnsureStillWriter())
+            {
+                if (!_warnedBlocked)
+                {
+                    _warnedBlocked = true;
+                    Alert("Ce poste a perdu le verrou d'écriture (mise en veille pendant qu'un autre\n" +
+                        "poste travaillait). ToothVibe passe en LECTURE SEULE : vos dernières\n" +
+                        "modifications restent en mémoire mais ne peuvent pas être enregistrées.\n" +
+                        "Fermez puis rouvrez l'application pour reprendre la main.");
+                }
+                return;
+            }
             if (LicenseState.ReadOnly) return;
             if (!Vault.Unlocked) return;
             // FastJsonWriter (accesseurs compiles) : JavaScriptSerializer demande
@@ -449,10 +474,10 @@ namespace ToothVibe
             string dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
             string tmp = path + ".tmp";
-            using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 65536, FileOptions.None))
             {
                 fs.Write(bytes, 0, bytes.Length);
-                fs.Flush(true);
+                fs.Flush(true);   // vidage physique sur disque avant remplacement
             }
             if (File.Exists(path))
             {
@@ -709,7 +734,7 @@ namespace ToothVibe
             return Data.Users.FirstOrDefault(u => u.Active && u.Email == e);
         }
 
-        public static User CreateUser(string email, string displayName, string role, string password)
+        public static User CreateUser(string email, string displayName, string role, string password, string rpps)
         {
             EnsureCan("user.manage");
             if (FindUser(email) != null) throw new Exception("Cet e-mail est déjà utilise.");
@@ -719,11 +744,23 @@ namespace ToothVibe
             u.DisplayName = (displayName ?? "").Trim();
             u.Role = role;
             u.PasswordHash = HashPassword(password);
+            u.Rpps = (rpps ?? "").Trim();
             u.Active = true;
             Data.Users.Add(u);
             Save();
             Audit("user.create", "user", u.Id, "Création du compte " + u.DisplayName + " (" + u.Role + ")");
             return u;
+        }
+
+        // RPPS du praticien : imprime sur les ordonnances, modifiable par
+        // l'administrateur uniquement.
+        public static void SaveUserRpps(User u, string rpps)
+        {
+            EnsureCan("user.manage");
+            if (u == null) throw new Exception("Aucun utilisateur sélectionné.");
+            u.Rpps = (rpps ?? "").Trim();
+            Save();
+            Audit("user.rpps", "user", u.Id, "Numéro RPPS de " + u.DisplayName + " renseigné/modifié");
         }
 
         public static bool IsAdmin() { return CurrentUser != null && CurrentUser.Role == "admin"; }
@@ -909,9 +946,9 @@ namespace ToothVibe
             if (t.Length == 0) return all;
             return all.Where(p =>
             {
-                string hay = Pseudonymizer.StripAccents((p.Nom + " " + p.Prenom + " " + p.NumeroDossier + " " + p.Téléphone + " " + p.DateNaissance).ToLowerInvariant());
+                string hay = Pseudonymizer.StripAccents((p.Nom + " " + p.Prenom + " " + p.NumeroDossier + " " + p.Telephone + " " + p.DateNaissance).ToLowerInvariant());
                 string tDigits = new string(t.Where(char.IsDigit).ToArray());
-                string telDigits = new string(p.Téléphone.Where(char.IsDigit).ToArray());
+                string telDigits = new string(p.Telephone.Where(char.IsDigit).ToArray());
                 bool telMatch = tDigits.Length >= 2 && telDigits.Contains(tDigits);
                 return hay.Contains(t) || telMatch;
             }).ToList();
@@ -978,7 +1015,7 @@ namespace ToothVibe
             p.DateNaissance = "";
             p.Sexe = "non_renseigne";
             p.NumeroSecu = "";
-            p.Téléphone = ""; p.Email = ""; p.Adresse = ""; p.Notes = ""; p.Allergies = ""; p.Alertes = "";
+            p.Telephone = ""; p.Email = ""; p.Adresse = ""; p.Notes = ""; p.Allergies = ""; p.Alertes = "";
             p.MedecinTraitant = "";
             p.UpdatedAt = NowISO();
 

@@ -16,8 +16,9 @@ namespace ToothVibe
         public string Adresse = "";
         public string Siret = "";
         public string Email = "";
-        public string Téléphone = "";
-        public string TvaMode = "franchise";   // franchise | tva
+        public string Telephone = "";
+        public string TvaMode = "exonere";   // exonere | franchise | tva
+        public string MentionTvaExoneree = "";  // vide = texte legal par defaut selon le mode
         public double TauxTva = 20;
         public string MentionsDevis = "";
         public int LockMinutes = 5;
@@ -59,6 +60,7 @@ namespace ToothVibe
         public string LastLoginAt = "";
         public List<string> AgendaScope = null;  // praticiens autorisés (assistante restreinte) ; null/vide = tous
         public int Couleur = 0x0E7490;          // couleur de liseré dans l'agenda
+        public string Rpps = "";                // n° RPPS du praticien (ordonnances, attestations)
     }
 
     public class Patient
@@ -69,7 +71,7 @@ namespace ToothVibe
         public string Prenom = "";
         public string DateNaissance = "";   // yyyy-MM-dd ou ""
         public string Sexe = "non_renseigne";   // F | M | autre | non_renseigne
-        public string Téléphone = "";
+        public string Telephone = "";
         public string Email = "";
         public string Adresse = "";
         public string MedecinTraitant = "";
@@ -208,7 +210,7 @@ namespace ToothVibe
         public string Nom = "";
         public string Contact = "";
         public string Email = "";
-        public string Téléphone = "";
+        public string Telephone = "";
         public string SiteUrl = "";
         public string Notes = "";
         public string VaultBlob = "";    // identifiants d'accès chiffres (JSON -> Vault.EncryptString)
@@ -349,25 +351,28 @@ namespace ToothVibe
         public static void Compute(List<QuoteLine> lines, bool withTva, double defaultRate,
                                    out double totalHt, out double totalTva, out double totalTtc)
         {
-            double ht = 0, tva = 0;
+            // Arithmetique DECIMALE (meme regle que les factures) : les
+            // demi-centimes binaires ne derivent plus d'un centime.
+            decimal ht = 0m, tva = 0m;
             if (lines != null)
             {
                 foreach (QuoteLine l in lines)
                 {
-                    double qte = l.Qte > 0 ? l.Qte : 0;
-                    double pu = Round2(l.PrixUnitaireHt);
-                    double lineHt = Round2(qte * pu);
-                    double taux = withTva ? (l.TvaTaux >= 0 ? l.TvaTaux : defaultRate) : 0;
-                    l.TotalHt = lineHt;
-                    l.PrixUnitaireHt = pu;
-                    l.TvaTaux = taux;
-                    ht = Round2(ht + lineHt);
-                    tva = Round2(tva + lineHt * taux / 100.0);
+                    decimal qte = l.Qte > 0 ? (decimal)l.Qte : 0m;
+                    decimal pu = (decimal)l.PrixUnitaireHt;
+                    decimal lineHt = decimal.Round(qte * pu, 2, MidpointRounding.AwayFromZero);
+                    decimal taux = withTva ? (l.TvaTaux >= 0 ? (decimal)l.TvaTaux : (decimal)defaultRate) : 0m;
+                    decimal lineTva = decimal.Round(lineHt * taux / 100m, 2, MidpointRounding.AwayFromZero);
+                    l.TotalHt = (double)lineHt;
+                    l.PrixUnitaireHt = (double)pu;
+                    l.TvaTaux = (double)taux;
+                    ht += lineHt;
+                    tva += lineTva;
                 }
             }
-            totalHt = Round2(ht);
-            totalTva = Round2(tva);
-            totalTtc = Round2(totalHt + totalTva);
+            totalHt = (double)decimal.Round(ht, 2, MidpointRounding.AwayFromZero);
+            totalTva = (double)decimal.Round(tva, 2, MidpointRounding.AwayFromZero);
+            totalTtc = (double)decimal.Round(ht + tva, 2, MidpointRounding.AwayFromZero);
         }
     }
 
@@ -433,10 +438,10 @@ namespace ToothVibe
                 }
             }
             ReplaceAll(ref text, p.NumeroDossier, dosT);
-            if (!string.IsNullOrEmpty(p.Téléphone))
+            if (!string.IsNullOrEmpty(p.Telephone))
             {
-                ReplaceAll(ref text, p.Téléphone, telT);
-                ReplaceAll(ref text, Regex.Replace(p.Téléphone, @"[\s\.\-]", ""), telT);
+                ReplaceAll(ref text, p.Telephone, telT);
+                ReplaceAll(ref text, Regex.Replace(p.Telephone, @"[\s\.\-]", ""), telT);
             }
             ReplaceAll(ref text, p.Email, mailT);
             ReplaceAll(ref text, p.Adresse, adrT);

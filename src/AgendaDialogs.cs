@@ -526,7 +526,10 @@ namespace ToothVibe
 
         public ApptDialog(Appointment a, bool isNew)
         {
-            _a = a;
+            // COPIE DE TRAVAIL : le dialogue ne modifie jamais le rendez-vous
+            // stocke. « Fermer » ne change rien ; seul « Enregistrer »
+            // applique la copie, sous audit (appt.create/update/move).
+            _a = isNew ? a : Store.CloneAppt(a);
             _isNew = isNew;
             _patient = Store.GetPatient(a.PatientId);
             Text = isNew ? "Nouveau rendez-vous" : "Rendez-vous du " + a.StartDt.ToString("dd/MM/yyyy HH:mm");
@@ -870,7 +873,7 @@ namespace ToothVibe
                     List<DateTime> skipped;
                     List<Appointment> created = Store.CreateSeries(_a, rule, out skipped);
                     Ui.Notify(created.Count + " rendez-vous créés." +
-                        (skipped.Count > 0 ? "\n" + skipped.Count + " occurrence(s) sautée(s) (jour férié ou fermeture) : décalez-les manuellement." : ""));
+                        (skipped.Count > 0 ? "\n" + skipped.Count + " occurrence(s) sautée(s) (jour férié, fermeture ou conflit) : décalez-les manuellement." : ""));
                 }
                 else
                 {
@@ -896,7 +899,7 @@ namespace ToothVibe
                                 else { rule.Kind = "everynmonths"; rule.Interval = 6; }
                                 rule.Count = (int)_recurCount.Value;
                                 List<DateTime> skipped;
-                                Store.CreateSeries(_a, rule, out skipped);
+                                Store.CreateSeries(_a, rule, out skipped, f.Reason);
                             }
                             else
                             {

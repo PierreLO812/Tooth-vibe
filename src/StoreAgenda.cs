@@ -69,13 +69,15 @@ namespace ToothVibe
                 }
                 changed = true;
             }
-            // jours feries francais precharges (annee en cours + suivante)
+            // jours feries francais precharges (annee en cours + suivante).
+            // Dedoublonnage sur la date + praticien vide + journee entiere :
+            // un lancement ne doit JAMAIS dupliquer une fermeture existante.
             foreach (int year in new int[] { DateTime.Now.Year, DateTime.Now.Year + 1 })
             {
                 foreach (KeyValuePair<DateTime, string> kv in Holidays.French(year))
                 {
                     string date = kv.Key.ToString("yyyy-MM-dd");
-                    if (!Data.Closures.Exists(c => c.Date == date && c.Libelle == kv.Value && c.PraticienId == "" && c.AllDay))
+                    if (!Data.Closures.Exists(c => c.Date == date && c.PraticienId == "" && c.AllDay))
                     {
                         Closure cl = new Closure();
                         cl.Id = NewId(); cl.PraticienId = ""; cl.Date = date;
@@ -83,6 +85,18 @@ namespace ToothVibe
                         Data.Closures.Add(cl);
                         changed = true;
                     }
+                }
+            }
+            // Nettoyage des doublons crees par les versions <= 1.1.0 : au plus
+            // une fermeture "journee entiere, tout le cabinet" par date.
+            for (int i = Data.Closures.Count - 1; i >= 0; i--)
+            {
+                Closure c = Data.Closures[i];
+                if (c.PraticienId != "" || !c.AllDay) continue;
+                if (Data.Closures.Exists(x => x != c && x.Date == c.Date && x.PraticienId == "" && x.AllDay))
+                {
+                    Data.Closures.RemoveAt(i);
+                    changed = true;
                 }
             }
             if (changed && !ReadOnlyMode) Save();
@@ -281,12 +295,35 @@ namespace ToothVibe
                 Appointment old = GetAppt(a.Id);
                 if (old == null) throw new Exception("Rendez-vous introuvable.");
                 if (old.Status == "termine" && a.Status != "termine") throw new Exception("Un rendez-vous termine n'est plus modifiable.");
-                RecordApptChange(old, "Start", old.Start, a.Start);
-                RecordApptChange(old, "RoomId", old.RoomId, a.RoomId);
-                RecordApptChange(old, "PraticienId", old.PraticienId, a.PraticienId);
-                RecordApptChange(old, "DurationMin", old.DurationMin.ToString(), a.DurationMin.ToString());
-                Audit("appt.update", "appointment", a.Id,
-                    "Rendez-vous modifie : " + old.Start.Replace("T", " a ") + " -> " + a.Start.Replace("T", " a "), a.PatientId);
+                // Detection des changements PUIS application : l'appelant
+                // transmet une copie de travail, l'objet stocke n'est modifie
+                // qu'ici, sous audit et sous sauvegarde.
+                bool moved = false;
+                bool changed = false;
+                string oldStart = old.Start;
+                if (ApptChanged(old, "Start", old.Start, a.Start)) { changed = true; moved = true; }
+                if (ApptChanged(old, "RoomId", old.RoomId, a.RoomId)) changed = true;
+                if (ApptChanged(old, "PraticienId", old.PraticienId, a.PraticienId)) changed = true;
+                if (ApptChanged(old, "DurationMin", old.DurationMin.ToString(), a.DurationMin.ToString())) changed = true;
+                if (ApptChanged(old, "Status", old.Status, a.Status)) changed = true;
+                if (old.PatientId != a.PatientId || old.TypeId != a.TypeId ||
+                    old.Notes != a.Notes || old.ContactName != a.ContactName ||
+                    old.ContactPhone != a.ContactPhone) changed = true;
+                if (!changed)
+                {
+                    return old;   // fermeture sans changement : rien n'est ecrit
+                }
+                old.PatientId = a.PatientId; old.ContactName = a.ContactName; old.ContactPhone = a.ContactPhone;
+                old.TypeId = a.TypeId; old.Notes = a.Notes;
+                old.PraticienId = a.PraticienId; old.RoomId = a.RoomId;
+                old.Start = a.Start; old.DurationMin = a.DurationMin; old.Status = a.Status;
+                if (moved)
+                    Audit("appt.move", "appointment", old.Id,
+                        "Rendez-vous deplacé : " + oldStart.Replace("T", " a ") + " -> " + old.Start.Replace("T", " a "), old.PatientId);
+                else
+                    Audit("appt.update", "appointment", old.Id,
+                        "Rendez-vous modifié (" + ApptTypeLabel(old.TypeId) + " le " + old.Start.Replace("T", " a ") + ")", old.PatientId);
+                a = old;
             }
             a.UpdatedAt = NowISO();
             Save();
@@ -318,6 +355,23 @@ namespace ToothVibe
             }
         }
 
+        // Copie de travail complete (le dialogue et le glisser-deposer
+        // modifient cette copie, JAMAIS l'objet stocke : « Fermer » ne doit
+        // rien changer, et toute modification effective passe par
+        // SaveAppointment, donc par l'audit).
+        public static Appointment CloneAppt(Appointment a)
+        {
+            Appointment c = CopyAppt(a);
+            c.Id = a.Id;
+            c.SeriesId = a.SeriesId;
+            c.CreatedAt = a.CreatedAt;
+            c.CreatedBy = a.CreatedBy;
+            c.UpdatedAt = a.UpdatedAt;
+            c.CancelReason = a.CancelReason;
+            c.ReminderSentAt = a.ReminderSentAt;
+            return c;
+        }
+
         private static void RecordApptChange(Appointment a, string field, string oldV, string newV)
         {
             if (oldV == newV) return;
@@ -327,6 +381,13 @@ namespace ToothVibe
             c.UserName = CurrentUser != null ? CurrentUser.DisplayName : "";
             c.At = NowISO();
             Data.ApptChanges.Add(c);
+        }
+
+        private static bool ApptChanged(Appointment a, string field, string oldV, string newV)
+        {
+            if (oldV == newV) return false;
+            RecordApptChange(a, field, oldV, newV);
+            return true;
         }
 
         // Changement de statut (arrive, en salle, en soins, termine...).
@@ -357,8 +418,14 @@ namespace ToothVibe
         // ---------------- series / recurrence ----------------
 
         // Cree une serie a partir d'un premier rendez-vous (deja positionne) :
-        // retourne les occurrences posees et les dates sautees (ferie/conge).
+        // retourne les occurrences posees et les dates sautees (ferie, conge
+        // OU CONFLIT : jamais de rendez-vous pose en double sans alerte).
         public static List<Appointment> CreateSeries(Appointment first, RecurrenceRule rule, out List<DateTime> skipped)
+        {
+            return CreateSeries(first, rule, out skipped, null);
+        }
+
+        public static List<Appointment> CreateSeries(Appointment first, RecurrenceRule rule, out List<DateTime> skipped, string firstOverrideReason)
         {
             skipped = new List<DateTime>();
             List<Appointment> created = new List<Appointment>();
@@ -367,7 +434,12 @@ namespace ToothVibe
             if (rule == null || rule.Interval < 1) throw new Exception("Regle de recurrence invalide.");
             string seriesId = NewId();
             first.SeriesId = seriesId;
-            SaveAppointment(first, true, "Serie : occurrence initiale");
+            // la premiere occurrence suit la regle normale : un conflit non
+            // confirme par l'utilisateur doit empecher la serie entiere.
+            if (!string.IsNullOrEmpty((firstOverrideReason ?? "").Trim()))
+                SaveAppointment(first, true, firstOverrideReason);
+            else
+                SaveAppointment(first, false, null);
             created.Add(first);
 
             DateTime cursor = first.StartDt;
@@ -396,18 +468,20 @@ namespace ToothVibe
                 occ.Start = cursor.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
                 try
                 {
-                    SaveAppointment(occ, true, "Occurrence de serie");
+                    // AUCUNE derogation automatique : une occurrence qui
+                    // tombe sur un creneau deja pris est SAUTEE et signalee.
+                    SaveAppointment(occ, false, null);
                     created.Add(occ);
                     made++;
                 }
                 catch
                 {
-                    skipped.Add(cursor);   // occurrence impossible : sautee, jamais silencieusement posee
+                    skipped.Add(cursor);   // conflit : saute, jamais silencieusement posee
                 }
             }
             Audit("appt.series", "appointment", seriesId,
                 "Serie de " + created.Count + " rendez-vous creee (" + rule.Kind + (rule.Kind == "weekly" ? " " + rule.Interval + " x/semaine" : " tous les " + rule.Interval) + ")" +
-                (skipped.Count > 0 ? ", " + skipped.Count + " occurrence(s) sautee(s) (ferie ou conge)" : ""),
+                (skipped.Count > 0 ? ", " + skipped.Count + " occurrence(s) sautee(s) (ferie, conge ou conflit)" : ""),
                 first.PatientId);
             Save();
             return created;
@@ -670,7 +744,7 @@ namespace ToothVibe
                 System.Web.Script.Serialization.JavaScriptSerializer json =
                     new System.Web.Script.Serialization.JavaScriptSerializer();
                 json.MaxJsonLength = int.MaxValue;
-                AppData loaded = json.Deserialize<AppData>(Encoding.UTF8.GetString(plain));
+                AppData loaded = json.Deserialize<AppData>(FixLegacyJson(Encoding.UTF8.GetString(plain)));
                 if (loaded == null) return false;
                 User cur = CurrentUser;
                 Data = loaded;

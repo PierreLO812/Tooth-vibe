@@ -130,7 +130,7 @@ namespace ToothVibe
                 string dobStr = DateTime.TryParse(p.DateNaissance, out dob) ? dob.ToString("dd/MM/yyyy") : "-";
                 int age = Store.PatientAge(p);
                 string ageStr = age >= 0 ? age + " ans" : "-";
-                int idx = _grid.Rows.Add(p.NumeroDossier, p.Nom, p.Prenom, dobStr, ageStr, p.Téléphone, p.Alertes);
+                int idx = _grid.Rows.Add(p.NumeroDossier, p.Nom, p.Prenom, dobStr, ageStr, p.Telephone, p.Alertes);
                 _grid.Rows[idx].Tag = p;
                 if (!string.IsNullOrEmpty(p.Alertes))
                 {
@@ -207,7 +207,7 @@ namespace ToothVibe
                                 throw new Exception("date de naissance invalide : \"" + raw + "\"");
                             p.DateNaissance = dob.ToString("yyyy-MM-dd");
                         }
-                        p.Téléphone = get("téléphone");
+                        p.Telephone = get("téléphone");
                         p.Email = get("email");
                         p.Adresse = get("adresse");
                         Store.SavePatient(p);
@@ -317,7 +317,7 @@ namespace ToothVibe
             _dob.Font = new Font("Segoe UI", 10f);
             _dob.Dock = DockStyle.Fill;
 
-            _nom.Text = _p.Nom; _prenom.Text = _p.Prenom; _tel.Text = _p.Téléphone; _mail.Text = _p.Email;
+            _nom.Text = _p.Nom; _prenom.Text = _p.Prenom; _tel.Text = _p.Telephone; _mail.Text = _p.Email;
             _adr.Text = _p.Adresse; _med.Text = _p.MedecinTraitant; _allergies.Text = _p.Allergies;
             _alertes.Text = _p.Alertes; _notes.Text = _p.Notes; _secu.Text = _p.NumeroSecu;
             switch (_p.Sexe)
@@ -356,7 +356,7 @@ namespace ToothVibe
                 _p.Prenom = _prenom.Text.Trim();
                 _p.DateNaissance = _dob.Checked ? _dob.Value.ToString("yyyy-MM-dd") : "";
                 _p.Sexe = new string[] { "non_renseigne", "F", "M", "autre" }[_sexe.SelectedIndex];
-                _p.Téléphone = _tel.Text.Trim();
+                _p.Telephone = _tel.Text.Trim();
                 _p.Email = _mail.Text.Trim();
                 _p.Adresse = _adr.Text.Trim();
                 _p.MedecinTraitant = _med.Text.Trim();
@@ -502,7 +502,7 @@ namespace ToothVibe
             int age = Store.PatientAge(_patient);
             string line = "N\u00b0 " + _patient.NumeroDossier + "   -   Ne(e) le " + dobStr +
                 (age >= 0 ? " (" + age + " ans)" : "") + "   -   " + Labels.Sexe(_patient.Sexe);
-            if (!string.IsNullOrEmpty(_patient.Téléphone)) line += "   -   " + _patient.Téléphone;
+            if (!string.IsNullOrEmpty(_patient.Telephone)) line += "   -   " + _patient.Telephone;
             _subLab.Text = line;
             if (!string.IsNullOrEmpty(_patient.Alertes) || !string.IsNullOrEmpty(_patient.Allergies))
             {
@@ -663,7 +663,7 @@ namespace ToothVibe
             id.AutoSize = true;
             card.Controls.Add(id);
             Label contact = Ui.Muted(
-                (string.IsNullOrEmpty(_patient.Téléphone) ? "" : "Téléphone : " + _patient.Téléphone + "\n") +
+                (string.IsNullOrEmpty(_patient.Telephone) ? "" : "Téléphone : " + _patient.Telephone + "\n") +
                 (string.IsNullOrEmpty(_patient.Email) ? "" : "E-mail : " + _patient.Email + "\n") +
                 (string.IsNullOrEmpty(_patient.Adresse) ? "" : "Adresse : " + _patient.Adresse));
             contact.Location = new Point(460, 38);

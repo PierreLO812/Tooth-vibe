@@ -49,6 +49,20 @@ automatiques, licences hors ligne.
 | Pièces comptables | Une facture émise est immuable ; l'avoir est la seule correction possible ; l'annulation d'un règlement se fait par **contre-passation** (écriture inverse) : rien ne disparaît de l'historique comptable |
 | Numérotation des pièces | `FA-année-00001`, `AV-année-00001`, `RB-année-00001` (séquence par préfixe et par année, sans trou) |
 
+## Décisions ajoutées en v1.1.1
+
+| Sujet | Approche v1.1.1 (raison) |
+|---|---|
+| Téléphone patient | Le champ redevient **`Telephone` (ASCII)** — même clé JSON que la v1.0.x, aucune perte à la mise à jour ; les bases écrites pendant la fenêtre 1.1.0 (clé accentuée) sont converties **à la lecture** (`FixLegacyJson`, appliqué aux trois points de désérialisation). Leçon : jamais d'accent dans un nom de champ persisté |
+| Rendez-vous (édition) | Le dialogue et le glisser-déposer travaillent sur une **copie** (`CloneAppt`) ; l'objet stocké n'est modifié que dans `SaveAppointment`, après détection des changements, avec audit `appt.update`/`appt.move` et historique `ApptChange`. « Fermer » sans changement n'écrit rien |
+| Séries récurrentes | **Aucune dérogation automatique** : une occurrence en conflit est sautée et signalée ; la première occurrence suit la règle normale (motif de dérogation propagé depuis le dialogue) |
+| Verrou NAS | Le verrou porte un **jeton par session** ; vérifié avant chaque battement de cœur et **avant chaque écriture du conteneur**. Un poste sorti de veille dont le verrou a été repris devient lecteur : jamais d'écrasement du poste qui écrit |
+| TVA | Trois régimes : `exonere` (261-4-1°, défaut — actes médicaux), `franchise` (293 B, micro-entreprise), `tva` ; **mention affichée modifiable** en paramètres (texte par défaut selon le régime). Le choix fiscal appartient à l'expert-comptable du cabinet |
+| Ordonnance | Terme UI « **impression à deux volets** » (jamais « bizone », confusion avec l'ordonnance ALD) ; RPPS du praticien par compte, figé sur l'ordonnance à la création ; date d'émission et date de naissance imprimées ; l'avertissement « pas une ordonnance sécurisée » reste |
+| Signataire | Courriers : **signataire praticien sélectionné** (l'assistante peut préparer) ; ordonnances réservées aux rôles `rx.write` (praticien, admin) |
+| Montants | Les devis passent aussi en **décimal** (même règle que les factures) ; le stockage des champs reste en `double` **arrondi au centime à chaque écriture** (round-trip JSON exact via `R`) — une refonte complète en `decimal` typé est reportée à la v1.2 avec migration |
+| Jours fériés | Dédoublonnage sur (date + cabinet + journée entière) + **nettoyage automatique** des doublons créés par les versions ≤ 1.1.0 |
+
 ## Pièges d'implémentation notables (utile au mainteneur)
 
 1. **C# 5 uniquement** : pas d'interpolation de chaînes ni de `nameof` ; les

@@ -114,6 +114,9 @@ namespace ToothVibe
         {
             EnsureBillingLists();
             EnsurePeriodOpen((p.Date ?? NowISO()).Substring(0, 7), "pay.write");
+            if (string.IsNullOrEmpty(p.Date)) p.Date = Today();
+            if (string.Compare(p.Date, Today(), StringComparison.Ordinal) > 0)
+                throw new Exception("La date du règlement ne peut pas être dans le futur.");
             if (p.Montant <= 0) throw new Exception("Le montant du règlement doit être positif.");
             if (p.PatientId.Length == 0) throw new Exception("Indiquez le patient concerné.");
             bool isNew = string.IsNullOrEmpty(p.Id);
@@ -318,6 +321,10 @@ namespace ToothVibe
             if (!string.IsNullOrEmpty(inv.Number))
                 throw new Exception("Cette facture est déjà émise (numéro " + inv.Number + ") : elle est immuable.");
             if (inv.Date.Length == 0) inv.Date = Today();
+            // pas d'antidatage ni de postdatage : la date d'une facture emise
+            // est le jour de l'emission (les mois clôturés sont déjà bloqués).
+            if (string.Compare(inv.Date, Today(), StringComparison.Ordinal) > 0)
+                throw new Exception("La date de la facture ne peut pas être dans le futur.");
             inv.Number = NextInvoiceNumber("FA");
             inv.Status = "emise";
             Patient pat = GetPatient(inv.PatientId);
@@ -484,6 +491,9 @@ namespace ToothVibe
             Dictionary<string, DebtorInfo> map = new Dictionary<string, DebtorInfo>();
             foreach (Invoice i in Data.Invoices)
             {
+                // un brouillon n'est pas une piece emise : jamais une dette,
+                // jamais une relance. Seules les factures numerotees comptent.
+                if (i.Number.Length == 0) continue;
                 double due = InvoiceDue(i);
                 if (due <= 0.004) continue;
                 DebtorInfo d;
@@ -494,7 +504,7 @@ namespace ToothVibe
                     d = new DebtorInfo();
                     d.PatientId = i.PatientId;
                     d.Name = p.FullName();
-                    d.Phone = p.Téléphone; d.Email = p.Email; d.Address = p.Adresse;
+                    d.Phone = p.Telephone; d.Email = p.Email; d.Address = p.Adresse;
                     map[i.PatientId] = d;
                     list.Add(d);
                 }
@@ -524,6 +534,8 @@ namespace ToothVibe
         {
             EnsureBillingLists();
             EnsureCan("pay.write");
+            if (!Debtors().Exists(d => d.PatientId == r.PatientId))
+                throw new Exception("Aucune facture émise impayée pour ce patient : une relance ne concerne qu'une dette réelle.");
             r.Id = NewId();
             r.Date = Today();
             r.CreatedBy = CurrentUser != null ? CurrentUser.DisplayName : "";

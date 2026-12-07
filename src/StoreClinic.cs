@@ -72,6 +72,7 @@ namespace ToothVibe
                 if (rx.Date.Length == 0) rx.Date = Today();
                 rx.CreatedAt = NowISO();
                 rx.CreatedBy = CurrentUser != null ? CurrentUser.DisplayName : "";
+                rx.PrescriberRpps = CurrentUser != null ? (CurrentUser.Rpps ?? "") : "";
                 Data.Prescriptions.Add(rx);
             }
             Audit(isNew ? "rx.create" : "rx.update", "prescription", rx.Id,

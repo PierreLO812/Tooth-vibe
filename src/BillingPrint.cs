@@ -39,7 +39,7 @@ namespace ToothVibe
                 {
                     g.DrawString(s.RaisonSociale, titleF, dark, left, y);
                     y += 30;
-                    g.DrawString((s.Adresse + "   -   " + s.Téléphone + "   -   " + s.Email).Trim(), bF, mut, left, y);
+                    g.DrawString((s.Adresse + "   -   " + s.Telephone + "   -   " + s.Email).Trim(), bF, mut, left, y);
                     y += 18;
                     if (!string.IsNullOrEmpty(s.Siret)) { g.DrawString("SIRET : " + s.Siret, sF, mut, left, y); y += 15; }
                     y += 12;
@@ -163,9 +163,17 @@ namespace ToothVibe
                         y += 24;
                     }
 
-                    if (s.TvaMode == "franchise")
+                    if (s.TvaMode != "tva")
                     {
-                        g.DrawString("TVA non applicable, article 293 B du Code général des impôts.", sF, mut, left, y);
+                        // Mention d'exoneration : texte reglable en parametres.
+                        // Par defaut selon le regime : actes medicaux (261-4-1°)
+                        // ou franchise en base (293 B). A valider avec l'expert-comptable.
+                        string mentionTva = s.MentionTvaExoneree;
+                        if (string.IsNullOrEmpty(mentionTva))
+                            mentionTva = s.TvaMode == "franchise"
+                                ? "TVA non applicable, article 293 B du Code général des impôts."
+                                : "TVA non applicable, article 261-4-1° du CGI (actes médicaux exonérés de TVA).";
+                        g.DrawString(mentionTva, sF, mut, left, y);
                         y += 14;
                     }
                     string mentions = s.LegalInvoiceMentions;
@@ -446,7 +454,7 @@ namespace ToothVibe
                             g.DrawString(s.RaisonSociale, hf, dark, left, y);
                             y += 20;
                         }
-                        g.DrawString((s.Adresse + "  -  " + s.Téléphone).Trim(), sF, mut, left, y);
+                        g.DrawString((s.Adresse + "  -  " + s.Telephone).Trim(), sF, mut, left, y);
                         y += 24;
                     }
                     using (Font tf = new Font("Segoe UI", 11f, FontStyle.Bold))

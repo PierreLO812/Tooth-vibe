@@ -260,7 +260,7 @@ namespace ToothVibe
             bool withTva = Store.Data.Settings.TvaMode == "tva";
             InvoiceMath.Compute(_lines, withTva, Store.Data.Settings.TauxTva, out tht, out ttva, out tttc);
             _htLab.Text = "Total HT : " + tht.ToString("0.00") + " EUR";
-            _tvaLab.Text = withTva ? "TVA : " + ttva.ToString("0.00") + " EUR" : "TVA non applicable (franchise)";
+            _tvaLab.Text = withTva ? "TVA : " + ttva.ToString("0.00") + " EUR" : "TVA non applicable";
             _ttcLab.Text = "TOTAL TTC : " + tttc.ToString("0.00") + " EUR";
             if (_locked)
             {

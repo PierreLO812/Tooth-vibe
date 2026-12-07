@@ -60,7 +60,7 @@ namespace ToothVibe
             sup.Nom = "DentalPro Distribution (DEMO)";
             sup.Contact = "Service client";
             sup.Email = "commande@dentalpro.exemple";
-            sup.Téléphone = "01 23 45 67 00";
+            sup.Telephone = "01 23 45 67 00";
             sup.SiteUrl = "https://exemple.fr";
             sup.Notes = "Fournisseur fictif fourni avec les données de demonstration.";
             Store.Data.Suppliers.Add(sup);
@@ -137,7 +137,7 @@ namespace ToothVibe
             p.Prenom = prenom;
             p.DateNaissance = dob;
             p.Sexe = sexe;
-            p.Téléphone = tel;
+            p.Telephone = tel;
             p.Email = mail;
             p.Adresse = adresse;
             p.Allergies = allergies;

@@ -1,7 +1,7 @@
-# QA — liste de contrôle de livraison ToothVibe 1.1.0
+# QA — liste de contrôle de livraison ToothVibe 1.1.1
 
 Chaque livraison exécute cette liste. Résultats ci-dessous : exécution réelle
-du 07/12, v1.1.0 (machine de build, Windows, .NET Framework 4 in-box,
+du 07/12, v1.1.1 (machine de build, Windows, .NET Framework 4 in-box,
 compilateur csc).
 
 ## 1. Compilation
@@ -18,7 +18,7 @@ compilateur csc).
 | # | Point de contrôle | Résultat |
 |---|---|---|
 | 2.1 | `dist\ToothVibe.Tests.exe` : code de sortie = 0 | PASS |
-| 2.2 | Total : **407 PASS / 0 FAIL** (rapport `toothvibe_selftest.txt`) | PASS |
+| 2.2 | Total : **447 PASS / 0 FAIL** (rapport `toothvibe_selftest.txt`) | PASS |
 | 2.3 | Chiffrement : aller-retour, IV aléatoire, falsification (chiffre, MAC, troncature), mauvaise clé, 1 Mo | PASS |
 | 2.4 | PBKDF2 : vecteurs RFC (c=1, 2, 4096) conformes à une implémentation de référence, format de stockage, re-hash des anciens hashs | PASS |
 | 2.5 | Coffre : DPAPI + phrase de récupération, changement de phrase, secrets | PASS |
@@ -38,11 +38,18 @@ compilateur csc).
 | 2.19 | RBAC : SetAiKey, SaveSettings, mots de passe et comptes réservés à l'admin | PASS |
 | 2.20 | Agenda : rendez-vous, **conflits refusés**, périmètre praticien (assistante et autre praticien refusés au niveau Store), statuts, absences, fériés (Pâques, lundi de Pâques, Ascension, Pentecôte, 1er mai), fermetures, récurrence hebdo, annulation, tâches | PASS |
 | 2.21 | Agenda RGPD : effacement d'un patient = rendez-vous, fiches d'appel et tâches liées supprimés, audit sans trace nominative, chaîne reconstruite | PASS |
-| 2.22 | Performance : `Save()` avec 5 000 patients + 40 000 rendez-vous = **461 ms** (seuil 700 ms) | PASS |
+| 2.22 | Performance : `Save()` avec 5 000 patients + 40 000 rendez-vous = **406 ms** (seuil 700 ms) | PASS |
 | 2.23 | Facturation : RBAC, catalogue, **20 scénarios d'arrondi décimal HT/TVA/TTC exacts au centime**, numérotation FA/AV/RB `PRÉFIXE-année-séquence`, brouillon modifiable puis **facture émise immuable**, double émission refusée, avoir plafonné et refusé à l'assistante, règlements + acquittement, contre-passation avec motif, affectation automatique (somme exacte), échéancier (somme exacte, acompte 30 %), débiteurs et relance, remise en banque (3 règlements, total exact, rapprochement), journal refusé à l'assistante, clôture mensuelle (écriture refusée, appel répété sans effet), RGPD comptable | PASS |
-| 2.24 | Courriers/ordonnances/laboratoire : archivage chiffré, ordonnance (bizone, allergies), commande labo numérotée avec tâche de retour automatique, effacement RGPD | PASS |
+| 2.24 | Courriers/ordonnances/laboratoires/plans de traitement : courrier (signataire praticien, archivage chiffré, effacement RGPD), ordonnance (RPPS figuré, date, refus assistante), laboratoire (LB-séquence, tâche de retour créée et terminée), plan de traitement (séance, statut réalisé, signature déterministe) | PASS |
+| 2.25 | Téléphones : clé `Telephone` (1.0.x) stockée sans accent ; base « fenêtre 1.1.0 » (clé accentuée) relue sans perte | PASS |
+| 2.26 | Rendez-vous : « Fermer » n'applique rien (copie de travail), « Enregistrer » applique + audit appt.move + historique, fermeture sans modification = aucune écriture | PASS |
+| 2.27 | Série en conflit : occurrence sautée et signalée, aucun rendez-vous posé en double sur le créneau occupé | PASS |
+| 2.28 | Jours fériés : relance sans duplication, une seule fermeture cabinet par date | PASS |
+| 2.29 | Facturation : brouillon ≠ dette, relance impossible sans facture émise impayée, date future refusée (facture et règlement) | PASS |
+| 2.30 | Verrou NAS : poste en veille dont le verrou est repris → lecture seule, conteneur intact | PASS |
+| 2.31 | Comptes : RPPS enregistré à la création, modifiable par l'admin | PASS |
 
-## 3. Test de fumée de l'exécutable réel (`tools\smoke-migration.ps1`, v1.1.0)
+## 3. Test de fumée de l'exécutable réel (`tools\smoke-migration.ps1`, v1.1.1)
 
 | # | Point de contrôle | Résultat |
 |---|---|---|
@@ -51,7 +58,7 @@ compilateur csc).
 | 3.3 | Fichier v1 en clair chiffré en place (magic TV1) | PASS |
 | 3.4 | Nettoyage `%APPDATA%\ToothVibe` après test (première utilisation propre pour l'utilisateur) | PASS |
 
-## 3b. Smoke test de l'assistant réel (`tools\smoke-wizard.ps1`, v1.1.0)
+## 3b. Smoke test de l'assistant réel (`tools\smoke-wizard.ps1`, v1.1.1)
 
 | # | Point de contrôle | Résultat |
 |---|---|---|
@@ -68,8 +75,8 @@ compilateur csc).
 
 | # | Point de contrôle | Résultat |
 |---|---|---|
-| 4.1 | `private-tools\verify-license-pair.ps1` : licence signée par la clé privée locale, vérifiée par la clé publique intégrée | PASS — LICENSE-VERIFY-OK |
-| 4.2 | `toothvibe-license-private.xml` absent du dépôt (`.gitignore`), aucun `Keygen.exe` suivi par git | PASS |
+| 4.1 | Outil éditeur local `private-tools\verify-license-pair.ps1` (**hors dépôt public depuis la v1.1.1**) : licence signée par la clé privée locale, vérifiée par la clé publique intégrée | PASS — LICENSE-VERIFY-OK |
+| 4.2 | `toothvibe-license-private.xml` absent du dépôt (`.gitignore`) ; **aucun fichier de `private-tools/` suivi par git ni présent dans l'historique** (réécriture vérifiée) | PASS |
 
 ## 5. Vérifications non automatisables sans interaction
 

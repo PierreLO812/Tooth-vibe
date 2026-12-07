@@ -466,8 +466,9 @@ namespace ToothVibe
                     if (newDur != _dragOldDur)
                     {
                         PushUndo(_dragAppt.Id, _dragOldStart, _dragOldDur, _dragOldStart, newDur);
-                        _dragAppt.DurationMin = newDur;
-                        CommitMove(_dragAppt, _dragOldStart, _dragOldDur);
+                        Appointment copy = Store.CloneAppt(_dragAppt);
+                        copy.DurationMin = newDur;
+                        CommitMove(copy, _dragOldStart, _dragOldDur);
                         moved = true;
                     }
                 }
@@ -490,12 +491,13 @@ namespace ToothVibe
                     if (deltaMin != 0 || newRes != null)
                     {
                         PushUndo(_dragAppt.Id, _dragOldStart, _dragOldDur, ns, _dragAppt.DurationMin);
-                        _dragAppt.Start = ns.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
+                        Appointment copy = Store.CloneAppt(_dragAppt);
+                        copy.Start = ns.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
                         if (newRes != null)
                         {
-                            if (GroupBy == "salle") _dragAppt.RoomId = newRes; else _dragAppt.PraticienId = newRes;
+                            if (GroupBy == "salle") copy.RoomId = newRes; else copy.PraticienId = newRes;
                         }
-                        CommitMove(_dragAppt, _dragOldStart, _dragOldDur);
+                        CommitMove(copy, _dragOldStart, _dragOldDur);
                         moved = true;
                     }
                 }
@@ -680,9 +682,10 @@ namespace ToothVibe
             _undo.RemoveAt(_undo.Count - 1);
             Appointment a = Store.GetAppt(u.ApptId);
             if (a == null) { Ui.Notify("Rendez-vous introuvable (annulation impossible)."); return; }
-            a.Start = u.OldStart.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
-            a.DurationMin = u.OldDur;
-            try { Store.SaveAppointment(a, true, "Annulation Ctrl+Z"); }
+            Appointment copy = Store.CloneAppt(a);
+            copy.Start = u.OldStart.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
+            copy.DurationMin = u.OldDur;
+            try { Store.SaveAppointment(copy, true, "Annulation Ctrl+Z"); }
             catch (Exception ex) { Ui.Error(FindForm(), ex.Message); return; }
             _redo.Add(u);
             Ui.Notify("Deplacement annule.");
@@ -696,9 +699,10 @@ namespace ToothVibe
             _redo.RemoveAt(_redo.Count - 1);
             Appointment a = Store.GetAppt(u.ApptId);
             if (a == null) return;
-            a.Start = u.NewStart.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
-            a.DurationMin = u.NewDur;
-            try { Store.SaveAppointment(a, true, "Rétablissement Ctrl+Y"); }
+            Appointment copy = Store.CloneAppt(a);
+            copy.Start = u.NewStart.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
+            copy.DurationMin = u.NewDur;
+            try { Store.SaveAppointment(copy, true, "Rétablissement Ctrl+Y"); }
             catch (Exception ex) { Ui.Error(FindForm(), ex.Message); return; }
             _undo.Add(u);
             Ui.Notify("Deplacement retabli.");

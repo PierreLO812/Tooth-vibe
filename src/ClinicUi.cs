@@ -153,6 +153,7 @@ namespace ToothVibe
         private RichTextBox _body;
         private TextBox _titre;
         private ComboBox _kind;
+        private ComboBox _signataire;
 
         public LetterEditorForm(Patient p, Letter existing)
         {
@@ -173,10 +174,11 @@ namespace ToothVibe
             top.Padding = new Padding(12, 8, 12, 0);
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
-            t.ColumnCount = 3;
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+            t.ColumnCount = 4;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40f));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22f));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18f));
             t.RowCount = 1;
             _titre = Ui.Input();
             _titre.Dock = DockStyle.Fill;
@@ -188,6 +190,26 @@ namespace ToothVibe
             _kind.Items.Add("Convocation");
             _kind.Items.Add("Relance");
             _kind.Items.Add("Consentement");
+            // Signataire : uniquement praticien ou administrateur — une
+            // assistante peut PREPARER un courrier mais l'attestation est
+            // émise au nom du praticien, jamais au sien.
+            _signataire = Ui.Combo();
+            _signataire.Dock = DockStyle.Fill;
+            List<string> signataires = new List<string>();
+            foreach (User u in (Store.Data.Users ?? new List<User>()))
+            {
+                if (!u.Active) continue;
+                if (u.Role == "praticien" || u.Role == "admin")
+                    if (!signataires.Contains(u.DisplayName)) signataires.Add(u.DisplayName);
+            }
+            foreach (string n in signataires) _signataire.Items.Add(n);
+            string wantSign = existing != null && existing.Signataire.Length > 0 ? existing.Signataire
+                : (Store.CurrentUser != null &&
+                   (Store.CurrentUser.Role == "praticien" || Store.CurrentUser.Role == "admin")
+                   ? Store.CurrentUser.DisplayName : "");
+            int si = _signataire.Items.IndexOf(wantSign);
+            if (si < 0 && _signataire.Items.Count > 0) si = 0;   // assistante : premier praticien
+            _signataire.SelectedIndex = si;
             ComboBox tpl = Ui.Combo();
             tpl.Dock = DockStyle.Fill;
             tpl.Items.Add("- à partir de rien -");
@@ -208,8 +230,9 @@ namespace ToothVibe
             Label l1 = Ui.Caption("Titre", false, 8.5f); l1.ForeColor = Theme.Muted; l1.Dock = DockStyle.Bottom;
             Label l2 = Ui.Caption("Type", false, 8.5f); l2.ForeColor = Theme.Muted; l2.Dock = DockStyle.Bottom;
             Label l3 = Ui.Caption("Modèle fourni (modifiable)", false, 8.5f); l3.ForeColor = Theme.Muted; l3.Dock = DockStyle.Bottom;
-            t.Controls.Add(l1, 0, 0); t.Controls.Add(l2, 1, 0); t.Controls.Add(l3, 2, 0);
-            t.Controls.Add(_titre, 0, 1); t.Controls.Add(_kind, 1, 1); t.Controls.Add(tpl, 2, 1);
+            Label l4 = Ui.Caption("Signataire (praticien)", false, 8.5f); l4.ForeColor = Theme.Muted; l4.Dock = DockStyle.Bottom;
+            t.Controls.Add(l1, 0, 0); t.Controls.Add(l2, 1, 0); t.Controls.Add(l3, 2, 0); t.Controls.Add(l4, 3, 0);
+            t.Controls.Add(_titre, 0, 1); t.Controls.Add(_kind, 1, 1); t.Controls.Add(tpl, 2, 1); t.Controls.Add(_signataire, 3, 1);
             top.Controls.Add(t);
 
             _body = new RichTextBox();
@@ -240,6 +263,7 @@ namespace ToothVibe
                     l.Titre = _titre.Text.Trim().Length > 0 ? _titre.Text.Trim() : "Courrier";
                     l.Kind = KindOf(_kind.SelectedIndex);
                     l.Body = _body.Text;
+                    l.Signataire = _signataire.Text.Trim();
                     Store.SaveLetter(l);
                     Ui.Notify("Courrier enregistré et archivé (chiffré) dans les Documents du patient.");
                     DialogResult = DialogResult.OK;
@@ -287,7 +311,7 @@ namespace ToothVibe
             string txt = tpl;
             txt = txt.Replace("{cabinet}", s.RaisonSociale);
             txt = txt.Replace("{adresse_cabinet}", s.Adresse);
-            txt = txt.Replace("{telephone_cabinet}", s.Téléphone);
+            txt = txt.Replace("{telephone_cabinet}", s.Telephone);
             txt = txt.Replace("{patient}", _patient.FullName());
             txt = txt.Replace("{prenom}", _patient.Prenom);
             txt = txt.Replace("{nom}", _patient.Nom);
@@ -295,7 +319,10 @@ namespace ToothVibe
             txt = txt.Replace("{adresse_patient}", _patient.Adresse);
             txt = txt.Replace("{numero_dossier}", _patient.NumeroDossier);
             txt = txt.Replace("{date}", DateTime.Now.ToString("dd/MM/yyyy"));
-            txt = txt.Replace("{praticien}", Store.CurrentUser != null ? Store.CurrentUser.DisplayName : "");
+            string signataire = _signataire != null && _signataire.Text.Trim().Length > 0
+                ? _signataire.Text.Trim()
+                : (Store.CurrentUser != null ? Store.CurrentUser.DisplayName : "");
+            txt = txt.Replace("{praticien}", signataire);
             if (next != null)
             {
                 txt = txt.Replace("{rdv_date}", next.StartDt.ToString("dd/MM/yyyy"));
@@ -439,7 +466,7 @@ namespace ToothVibe
             closeBtn.Click += delegate { Close(); };
             FlatButton addBtn = FlatButton.SecondaryBtn("Ajouter une ligne");
             FlatButton printBtn = FlatButton.SecondaryBtn("Imprimer (ordonnance)");
-            FlatButton bizoneBtn = FlatButton.SecondaryBtn("Imprimer (bizone)");
+            FlatButton bizoneBtn = FlatButton.SecondaryBtn("Imprimer (deux volets)");
             FlatButton saveBtn = FlatButton.PrimaryBtn("Enregistrer et imprimer");
             addBtn.Click += delegate { AddLine(); };
             printBtn.Click += delegate

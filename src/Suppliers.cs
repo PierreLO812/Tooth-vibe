@@ -147,7 +147,7 @@ namespace ToothVibe
             _grid.Rows.Clear();
             foreach (Supplier s in Store.Suppliers())
             {
-                int idx = _grid.Rows.Add(s.Nom, s.Contact, s.Email, s.Téléphone, s.SiteUrl, s.Notes);
+                int idx = _grid.Rows.Add(s.Nom, s.Contact, s.Email, s.Telephone, s.SiteUrl, s.Notes);
                 _grid.Rows[idx].Tag = s;
             }
         }
@@ -182,7 +182,7 @@ namespace ToothVibe
 
             TextBox nom = Ui.Input(), contact = Ui.Input(), mail = Ui.Input(), tel = Ui.Input(), site = Ui.Input(), notes = new TextBox();
             notes.Multiline = true; notes.Height = 50; notes.BorderStyle = BorderStyle.FixedSingle; notes.Font = new Font("Segoe UI", 9.5f);
-            nom.Text = _s.Nom; contact.Text = _s.Contact; mail.Text = _s.Email; tel.Text = _s.Téléphone; site.Text = _s.SiteUrl; notes.Text = _s.Notes;
+            nom.Text = _s.Nom; contact.Text = _s.Contact; mail.Text = _s.Email; tel.Text = _s.Telephone; site.Text = _s.SiteUrl; notes.Text = _s.Notes;
 
             string[] labels = new string[] { "Nom *", "Contact", "E-mail", "Téléphone", "Site web (https://...)", "Notes" };
             Control[] inputs = new Control[] { nom, contact, mail, tel, site, notes };
@@ -247,7 +247,7 @@ namespace ToothVibe
                     _s.Nom = nom.Text.Trim();
                     _s.Contact = contact.Text.Trim();
                     _s.Email = mail.Text.Trim();
-                    _s.Téléphone = tel.Text.Trim();
+                    _s.Telephone = tel.Text.Trim();
                     _s.SiteUrl = site.Text.Trim();
                     _s.Notes = notes.Text.Trim();
                     bool isNew = string.IsNullOrEmpty(_s.Id);

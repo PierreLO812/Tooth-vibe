@@ -12,11 +12,15 @@ namespace ToothVibe
     // (local ou NAS). Les autres postes ouvrent en lecture seule, jamais de
     // perte de données. Un verrou de plus de 2 minutes sans battement de
     // coeur est considere comme orphelin (poste plante) et repris.
+    // Chaque instance signe son verrou d'un jeton : un poste qui sort de
+    // veille APRES que son verrou stale a ete repris ne peut plus ecraser
+    // le travail du poste qui ecrit desormais — il repasse en lecture seule.
     public static class NasLock
     {
         private const string LockName = "writer.lock";
         public static bool IsWriter;
         private static System.Threading.Timer _heartbeat;
+        private static readonly string Token = Guid.NewGuid().ToString("N");
 
         public static string LockPath { get { return Path.Combine(Store.DataDir, LockName); } }
 
@@ -43,7 +47,7 @@ namespace ToothVibe
                 }
                 Write();
                 IsWriter = true;
-                _heartbeat = new System.Threading.Timer(delegate { try { if (IsWriter) Write(); } catch { } },
+                _heartbeat = new System.Threading.Timer(delegate { try { if (IsWriter) Beat(); } catch { } },
                     null, 30000, 30000);
                 return true;
             }
@@ -52,6 +56,48 @@ namespace ToothVibe
                 reason = "dossier de données inaccessible (" + ex.Message + ")";
                 return false;
             }
+        }
+
+        // Battement de coeur : verifier AVANT d'ecrire. Si le verrou a ete
+        // repris (mise en veille > 2 min pendant qu'un autre poste ecrivait),
+        // le poste qui se reveille devient lecteur, jamais ecrivain fantome.
+        private static void Beat()
+        {
+            if (!EnsureStillWriter()) return;
+            try { Write(); } catch { }
+        }
+
+        // Appelé avant chaque écriture du conteneur : true = nous sommes
+        // toujours l'écrivain légitime. Si le verrou a changé de main,
+        // bascule en lecture seule avec message — aucune écrasement possible.
+        public static bool EnsureStillWriter()
+        {
+            if (!IsWriter) return true;   // session déjà en lecture seule
+            try
+            {
+                if (!File.Exists(LockPath)) { Lost("le verrou d'écriture a disparu"); return false; }
+                LockInfo info = Read();
+                if (info == null || info.Token != Token)
+                {
+                    Lost(info != null && info.Token.Length > 0
+                        ? "le verrou d'écriture a été repris par " + info.Machine + " (mise en veille ?)"
+                        : "le verrou d'écriture n'est plus celui de cette session");
+                    return false;
+                }
+                return true;
+            }
+            catch { return true; }   // dossier momentanément injoignable : l'écriture échouera proprement
+        }
+
+        private static void Lost(string why)
+        {
+            IsWriter = false;
+            if (_heartbeat != null) { try { _heartbeat.Dispose(); } catch { } _heartbeat = null; }
+            Store.WritesBlocked = true;
+            Store.WritesBlockedReason = "verrou d'écriture perdu (" + why + ")";
+            Store.Alert("Ce poste a perdu le verrou d'écriture pendant la mise en veille : " + why + ".\n\n" +
+                        "ToothVibe passe en LECTURE SEULE pour ne pas écraser le travail de l'autre poste.\n" +
+                        "Fermez l'application puis rouvrez-la pour reprendre la main quand le dossier est libre.");
         }
 
         public static void Release()
@@ -71,6 +117,7 @@ namespace ToothVibe
             info.Machine = Environment.MachineName;
             info.User = Store.CurrentUser != null ? Store.CurrentUser.DisplayName : Environment.UserName;
             info.Pid = Process.GetCurrentProcess().Id;
+            info.Token = Token;
             info.HeartbeatUtc = DateTime.UtcNow;
             File.WriteAllText(LockPath, info.ToJson(), Encoding.UTF8);
         }
@@ -91,6 +138,7 @@ namespace ToothVibe
         public string Machine = "";
         public string User = "";
         public int Pid;
+        public string Token = "";        // identifiant de session d'écriture
         public DateTime HeartbeatUtc;
 
         public string ToJson()
@@ -98,6 +146,7 @@ namespace ToothVibe
             StringBuilder sb = new StringBuilder();
             sb.Append("{\"machine\":\"").Append(Escape(Machine)).Append("\",\"user\":\"").Append(Escape(User))
               .Append("\",\"pid\":").Append(Pid)
+              .Append(",\"token\":\"").Append(Escape(Token)).Append("\"")
               .Append(",\"heartbeat\":\"").Append(HeartbeatUtc.ToString("o")).Append("\"}");
             return sb.ToString();
         }
@@ -111,6 +160,7 @@ namespace ToothVibe
             int p;
             int.TryParse(pid, out p);
             info.Pid = p;
+            info.Token = Grab(json, "token");
             DateTime h;
             DateTime.TryParse(Grab(json, "heartbeat"), null, System.Globalization.DateTimeStyles.RoundtripKind, out h);
             if (h.Kind == DateTimeKind.Local) h = h.ToUniversalTime();

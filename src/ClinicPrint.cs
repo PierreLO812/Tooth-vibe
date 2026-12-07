@@ -41,7 +41,7 @@ namespace ToothVibe
                     // en-tete cabinet (partie 1 de la bizone)
                     g.DrawString(s.RaisonSociale, hF, dark, left, y);
                     y += 24;
-                    g.DrawString((s.Adresse + "   -   " + s.Téléphone).Trim(), sF, mut, left, y);
+                    g.DrawString((s.Adresse + "   -   " + s.Telephone).Trim(), sF, mut, left, y);
                     y += 14;
                     if (!string.IsNullOrEmpty(s.Siret)) { g.DrawString("SIRET : " + s.Siret, sF, mut, left, y); y += 13; }
                     y += 14;
@@ -49,10 +49,21 @@ namespace ToothVibe
                     string who = rx.CreatedBy.Length > 0 ? rx.CreatedBy : (Store.CurrentUser != null ? Store.CurrentUser.DisplayName : "");
                     g.DrawString("Ordonnance du " + rx.Date + (bizone ? "   (impression à deux volets)" : ""), bF, mut, left, y);
                     y += 20;
+                    if (!string.IsNullOrEmpty(rx.PrescriberRpps))
+                    {
+                        g.DrawString("Praticien : " + who + "   -   RPPS : " + rx.PrescriberRpps, sF, mut, left, y);
+                        y += 16;
+                    }
                     if (!bizone)
                     {
                         g.DrawString(p != null ? p.FullName() : "", bF, mut, left, y);
-                        y += 20;
+                        y += 16;
+                        if (p != null && !string.IsNullOrEmpty(p.DateNaissance))
+                        {
+                            g.DrawString("Né(e) le : " + p.DateNaissance, sF, mut, left, y);
+                            y += 16;
+                        }
+                        y += 4;
                     }
 
                     g.DrawLine(pen, left, y, W - 60, y);
@@ -77,7 +88,13 @@ namespace ToothVibe
                         g.DrawString("Partie 2 - identification (à conserver par le patient)", sF, mut, left, y);
                         y += 18;
                         g.DrawString(p != null ? p.FullName() : "", bF, dark, left, y);
-                        y += 32;
+                        y += 16;
+                        if (p != null && !string.IsNullOrEmpty(p.DateNaissance))
+                        {
+                            g.DrawString("Né(e) le : " + p.DateNaissance, sF, mut, left, y);
+                            y += 16;
+                        }
+                        y += 16;
                         g.DrawString("Ce document est une impression à deux volets : il ne constitue pas une", sF, mut, left, y); y += 13;
                         g.DrawString("ordonnance sécurisée au sens réglementaire (pas de numérotation ni de", sF, mut, left, y); y += 13;
                         g.DrawString("mentions pré-imprimées de sécurité). La conformité réglementaire de", sF, mut, left, y); y += 13;
@@ -133,7 +150,7 @@ namespace ToothVibe
                     Settings s = Store.Data.Settings;
                     g.DrawString(s.RaisonSociale, hF, dark, left, y);
                     y += 26;
-                    g.DrawString((s.Adresse + "   -   " + s.Téléphone).Trim(), sF, mut, left, y);
+                    g.DrawString((s.Adresse + "   -   " + s.Telephone).Trim(), sF, mut, left, y);
                     y += 14;
 
                     string num = "BON DE TRAVAIL " + o.Number;

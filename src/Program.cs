@@ -385,7 +385,8 @@ namespace ToothVibe
 
             _rs = Ui.Input(); _siret = Ui.Input(); _mail = Ui.Input(); _tel = Ui.Input();
             _tva = Ui.Combo();
-            _tva.Items.Add("Franchise en base TVA (micro-entreprise)");
+            _tva.Items.Add("Exonéré de TVA (art. 261-4-1° du CGI — actes médicaux)");
+            _tva.Items.Add("Franchise en base TVA (art. 293 B du CGI — micro-entreprise)");
             _tva.Items.Add("TVA applicable");
             _tva.SelectedIndex = 0;
 
@@ -401,7 +402,7 @@ namespace ToothVibe
             AddField(t, "SIRET", _siret);
             AddField(t, "E-mail du cabinet", _mail);
             AddField(t, "Téléphone", _tel);
-            AddField(t, "Regime TVA (devis)", _tva);
+            AddField(t, "Régime TVA (devis et factures)", _tva);
             _body.Controls.Add(t);
 
             Label sep = new Label(); sep.Height = 12; sep.Dock = DockStyle.Top; _body.Controls.Add(sep);
@@ -569,8 +570,8 @@ namespace ToothVibe
                 Store.Data.Settings.RaisonSociale = _rs.Text.Trim();
                 Store.Data.Settings.Siret = _siret.Text.Trim();
                 Store.Data.Settings.Email = _mail.Text.Trim();
-                Store.Data.Settings.Téléphone = _tel.Text.Trim();
-                Store.Data.Settings.TvaMode = _tva.SelectedIndex == 1 ? "tva" : "franchise";
+                Store.Data.Settings.Telephone = _tel.Text.Trim();
+                Store.Data.Settings.TvaMode = _tva.SelectedIndex == 2 ? "tva" : (_tva.SelectedIndex == 1 ? "franchise" : "exonere");
                 BuildStep1();
                 return;
             }

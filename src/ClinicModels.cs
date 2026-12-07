@@ -15,6 +15,7 @@ namespace ToothVibe
         public string Titre = "";              // titre du modele
         public string Kind = "courrier";      // courrier | attestation | certificat | convocation | relance | consentement
         public string Body = "";               // texte final (fusion faite)
+        public string Signataire = "";         // praticien signataire (jamais l'assistante)
         public string CreatedBy = "";
         public string CreatedAt = "";
         public string PFileId = "";            // copie archivee chiffree dans Documents
@@ -37,6 +38,7 @@ namespace ToothVibe
         public string Date = "";               // yyyy-MM-dd
         public List<RxLine> Lines = new List<RxLine>();
         public string Notes = "";
+        public string PrescriberRpps = "";     // RPPS du prescripteur, fige a la creation
         public string CreatedBy = "";
         public string CreatedAt = "";
     }

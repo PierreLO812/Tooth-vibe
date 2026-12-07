@@ -8,7 +8,7 @@ namespace ToothVibe
 {
     public class SettingsPage : Panel
     {
-        private TextBox _rs, _adr, _siret, _mail, _tel, _mentions, _taux;
+        private TextBox _rs, _adr, _siret, _mail, _tel, _mentions, _taux, _mentionTva;
         private ComboBox _tva;
         private TextBox _lockMin, _stockDays, _supportMail, _manifestUrl, _retention;
         private CheckBox _aiEnabled, _backupOnExit;
@@ -54,9 +54,11 @@ namespace ToothVibe
             _mail = AddInput(c1, "E-mail");
             _tel = AddInput(c1, "Téléphone");
             _tva = Ui.Combo();
-            _tva.Items.Add("Franchise en base TVA (micro-entreprise)");
+            _tva.Items.Add("Exonéré de TVA (art. 261-4-1° du CGI — actes médicaux)");
+            _tva.Items.Add("Franchise en base TVA (art. 293 B du CGI — micro-entreprise)");
             _tva.Items.Add("TVA applicable");
-            AddControl(c1, "Regime TVA (devis)", _tva);
+            AddControl(c1, "Régime TVA (devis et factures)", _tva);
+            _mentionTva = AddInput(c1, "Mention d'exonération TVA affichée (à valider avec votre expert-comptable)");
             _taux = AddInput(c1, "Taux de TVA (%) si applicable");
             _mentions = new TextBox();
             _mentions.Multiline = true;
@@ -159,7 +161,7 @@ namespace ToothVibe
             _retention = AddInput(c5, "Durée de conservation des dossiers (annees, RGPD)");
 
             // ---- carte utilisateurs ----
-            TableLayoutPanel c4 = Card(flow, "Utilisateurs et roles", 460, 330);
+            TableLayoutPanel c4 = Card(flow, "Utilisateurs et roles", 460, 360);
             _users = new DataGridView();
             _users.Height = 150;
             _users.BackgroundColor = Theme.Panel;
@@ -183,7 +185,7 @@ namespace ToothVibe
             _users.Columns.Add("role", "Role");
             AddControl(c4, "", _users);
             Panel ub = new Panel();
-            ub.Height = 44;
+            ub.Height = 72;
             FlatButton addUser = FlatButton.SecondaryBtn("Ajouter un utilisateur");
             addUser.Location = new Point(0, 6);
             addUser.Click += delegate
@@ -192,8 +194,25 @@ namespace ToothVibe
                 RefreshUsers();
             };
             ub.Controls.Add(addUser);
+            FlatButton rppsBtn = FlatButton.SecondaryBtn("N° RPPS");
+            rppsBtn.Location = new Point(150, 6);            rppsBtn.Click += delegate
+            {
+                if (_users.SelectedRows.Count == 0) { Ui.Notify("Sélectionnez d'abord un utilisateur."); return; }
+                User u = _users.SelectedRows[0].Tag as User;
+                if (u == null) return;
+                string rpps = ImagingViewerForm.AskText(FindForm(), "N° RPPS de " + u.DisplayName,
+                    "Numéro RPPS (imprimé sur les ordonnances) :");
+                if (rpps == null) return;
+                try
+                {
+                    Store.SaveUserRpps(u, rpps);
+                    Ui.Notify("Numéro RPPS enregistré.");
+                }
+                catch (Exception ex) { Ui.Error(FindForm(), ex.Message); }
+            };
+            ub.Controls.Add(rppsBtn);
             FlatButton pwBtn = FlatButton.SecondaryBtn("Mot de passe");
-            pwBtn.Location = new Point(150, 6);
+            pwBtn.Location = new Point(0, 38);
             pwBtn.Click += delegate
             {
                 if (_users.SelectedRows.Count == 0) { Ui.Notify("Sélectionnez d'abord un utilisateur."); return; }
@@ -214,7 +233,7 @@ namespace ToothVibe
             };
             ub.Controls.Add(pwBtn);
             FlatButton disBtn = FlatButton.DangerBtn("Désactiver");
-            disBtn.Location = new Point(262, 6);
+            disBtn.Location = new Point(150, 38);
             disBtn.Click += delegate
             {
                 if (_users.SelectedRows.Count == 0) { Ui.Notify("Sélectionnez d'abord un utilisateur."); return; }
@@ -551,8 +570,9 @@ namespace ToothVibe
             _adr.Text = s.Adresse;
             _siret.Text = s.Siret;
             _mail.Text = s.Email;
-            _tel.Text = s.Téléphone;
-            _tva.SelectedIndex = s.TvaMode == "tva" ? 1 : 0;
+            _tel.Text = s.Telephone;
+            _tva.SelectedIndex = s.TvaMode == "tva" ? 2 : (s.TvaMode == "franchise" ? 1 : 0);
+            _mentionTva.Text = s.MentionTvaExoneree;
             _taux.Text = s.TauxTva.ToString("0.#");
             _mentions.Text = s.MentionsDevis;
             _lockMin.Text = s.LockMinutes.ToString();
@@ -595,8 +615,9 @@ namespace ToothVibe
             s.Adresse = _adr.Text.Trim();
             s.Siret = _siret.Text.Trim();
             s.Email = _mail.Text.Trim();
-            s.Téléphone = _tel.Text.Trim();
-            s.TvaMode = _tva.SelectedIndex == 1 ? "tva" : "franchise";
+            s.Telephone = _tel.Text.Trim();
+            s.TvaMode = _tva.SelectedIndex == 2 ? "tva" : (_tva.SelectedIndex == 1 ? "franchise" : "exonere");
+            s.MentionTvaExoneree = _mentionTva.Text.Trim();
             double taux;
             if (!double.TryParse(_taux.Text.Replace(",", "."), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out taux)) taux = 20;
             s.TauxTva = taux;
@@ -743,13 +764,13 @@ namespace ToothVibe
         public NewUserDialog()
         {
             Text = "Nouveau utilisateur";
-            Size = new Size(430, 350);
+            Size = new Size(430, 400);
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Dpi;
             ShowInTaskbar = false;
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Theme.Bg;
-            TextBox name = Ui.Input(), mail = Ui.Input(), pw = Ui.Input();
+            TextBox name = Ui.Input(), mail = Ui.Input(), pw = Ui.Input(), rpps = Ui.Input();
             pw.UseSystemPasswordChar = true;
             ComboBox role = Ui.Combo();
             role.Items.Add("Assistante");
@@ -763,8 +784,8 @@ namespace ToothVibe
             t.Padding = new Padding(16, 14, 16, 6);
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40f));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60f));
-            string[] labels = new string[] { "Nom affiche *", "E-mail (identifiant) *", "Role", "Mot de passe *" };
-            Control[] inputs = new Control[] { name, mail, role, pw };
+            string[] labels = new string[] { "Nom affiche *", "E-mail (identifiant) *", "Role", "Mot de passe *", "N° RPPS (praticien)" };
+            Control[] inputs = new Control[] { name, mail, role, pw, rpps };
             for (int i = 0; i < labels.Length; i++)
             {
                 Label l = new Label();
@@ -800,7 +821,7 @@ namespace ToothVibe
                 string roleKey = role.SelectedIndex == 2 ? "admin" : role.SelectedIndex == 1 ? "praticien" : "assistante";
                 try
                 {
-                    Store.CreateUser(mail.Text, name.Text, roleKey, pw.Text);
+                    Store.CreateUser(mail.Text, name.Text, roleKey, pw.Text, rpps.Text);
                     Ui.Notify("Compte créé.");
                     Close();
                 }

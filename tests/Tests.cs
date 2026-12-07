@@ -96,6 +96,7 @@ static class Tests
             TestAgendaGdprAndMigration();
             TestAgendaPerf();
             TestBilling();
+            TestClinic();
         }
         catch (Exception ex)
         {
@@ -356,7 +357,7 @@ static class Tests
         Check(denied, "RBAC : effacement refuse pour assistante (couche données)");
 
         denied = false;
-        try { Store.CreateUser("x@t", "X", "assistante", "MotDePasse123"); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
+        try { Store.CreateUser("x@t", "X", "assistante", "MotDePasse123", ""); } catch (Exception ex) { denied = ex.Message.Contains("role"); }
         Check(denied, "RBAC : création d'utilisateur refusee pour assistante");
 
         Store.CurrentUser = pratt;
@@ -415,7 +416,7 @@ static class Tests
         Patient p = new Patient();
         p.Nom = "Meyer"; p.Prenom = "Alice"; p.DateNaissance = "1990-03-14";
         p.NumeroSecu = "2900314123457";
-        p.Téléphone = "06 98 76 54 32";
+        p.Telephone = "06 98 76 54 32";
         p.Adresse = "12 rue des Tests, Lyon";
         p.Email = "alice.meyer@example.fr";
         Store.SavePatient(p);
@@ -468,7 +469,7 @@ static class Tests
         Check(Store.Data.Files.Count == 0, "RGPD : metadonnees de fichiers effacees");
         Check(Store.Data.Patients.Count == 1 && Store.Data.Patients[0].Deleted, "RGPD : dossier marque efface");
         Patient erased = Store.Data.Patients[0];
-        Check(erased.Nom == "DOSSIER EFFACE (RGPD)" && erased.Prenom == "" && erased.Téléphone == "" && erased.Email == "" &&
+        Check(erased.Nom == "DOSSIER EFFACE (RGPD)" && erased.Prenom == "" && erased.Telephone == "" && erased.Email == "" &&
               erased.DateNaissance == "" && erased.NumeroSecu == "" && erased.Adresse == "",
               "RGPD : identité anonymisee");
         // seule trace : l'entree d'audit anonymisee
@@ -804,7 +805,7 @@ static class Tests
         p.Prenom = "Amandine";
         p.DateNaissance = "12/04/1978";
         p.NumeroDossier = "D-2024-0001";
-        p.Téléphone = "06 12 34 56 78";
+        p.Telephone = "06 12 34 56 78";
         p.Email = "amandine.lefevre@example.fr";
         p.Adresse = "3 rue des Lilas, Lyon";
         p.NumeroSecu = "2780412138461";
@@ -1129,7 +1130,7 @@ static class Tests
         // CreateUser reste protege : sans session, refus (RBAC intact)
         Store.CurrentUser = null;   // l'admin initial ne compte pas ici
         bool gated = false;
-        try { Store.CreateUser("x@test.fr", "X", "assistante", "MotDePasse123"); }
+        try { Store.CreateUser("x@test.fr", "X", "assistante", "MotDePasse123", ""); }
         catch (Exception ex) { gated = ex.Message.Contains("session"); }
         Check(gated, "Premier admin : CreateUser exige toujours une session");
     }
@@ -1152,7 +1153,7 @@ static class Tests
         Store.Data.Settings.RaisonSociale = "Cabinet Sourire";
         Store.Data.Settings.Siret = "12345678901234";
         Store.Data.Settings.Email = "contact@cabinet.fr";
-        Store.Data.Settings.Téléphone = "01 23 45 67 89";
+        Store.Data.Settings.Telephone = "01 23 45 67 89";
         Store.Data.Settings.TvaMode = "franchise";
 
         // étape 2 : compte administrateur (memes validations que l'assistant)
@@ -1753,7 +1754,7 @@ static class Tests
         // ---- facture : brouillon, émission, immuabilité ----
         Invoice inv1 = new Invoice();
         inv1.PatientId = pat.Id;
-        inv1.Date = DateTime.Now.ToString("yyyy-MM-10");
+        inv1.Date = DateTime.Now.AddDays(-6).ToString("yyyy-MM-dd");
         List<InvoiceLine> lines1 = new List<InvoiceLine>();
         lines1.Add(new InvoiceLine { Libelle = "Composite", ToothFdi = 16, Qte = 2, PrixUnitaireHt = 45.505, TvaTaux = -1 });
         lines1.Add(new InvoiceLine { Libelle = "Détartrage", Qte = 1, PrixUnitaireHt = 55, TvaTaux = -1 });
@@ -1774,7 +1775,7 @@ static class Tests
 
         Invoice inv2 = new Invoice();
         inv2.PatientId = pat.Id;
-        inv2.Date = DateTime.Now.ToString("yyyy-MM-11");
+        inv2.Date = DateTime.Now.AddDays(-5).ToString("yyyy-MM-dd");
         List<InvoiceLine> lines2 = new List<InvoiceLine>();
         lines2.Add(new InvoiceLine { Libelle = "Extraction", Qte = 1, PrixUnitaireHt = 80, TvaTaux = -1 });
         Store.SaveInvoiceDraft(inv2, lines2);
@@ -1803,7 +1804,7 @@ static class Tests
         // ---- règlements et acquittement ----
         double dueBefore = Store.InvoiceDue(inv1);
         Payment pay1 = new Payment();
-        pay1.PatientId = pat.Id; pay1.Date = DateTime.Now.ToString("yyyy-MM-12");
+        pay1.PatientId = pat.Id; pay1.Date = DateTime.Now.AddDays(-4).ToString("yyyy-MM-dd");
         pay1.Montant = 60; pay1.Mode = "especes"; pay1.InvoiceId = inv1.Id;
         Store.SavePayment(pay1);
         CheckEq(Store.PaidTotal(inv1.Id), 60.0, "Règlement : encaissement compté sur la facture");
@@ -1811,7 +1812,7 @@ static class Tests
         Check(inv1.Status == "emise", "Facture : émise tant qu'il reste un solde");
 
         Payment pay2 = new Payment();
-        pay2.PatientId = pat.Id; pay2.Date = DateTime.Now.ToString("yyyy-MM-13");
+        pay2.PatientId = pat.Id; pay2.Date = DateTime.Now.AddDays(-3).ToString("yyyy-MM-dd");
         pay2.Montant = dueBefore - 60; pay2.Mode = "cheque";
         pay2.ChequeBanque = "Crédit du Test"; pay2.ChequeNumero = "1234567";
         Store.SavePayment(pay2);
@@ -1830,7 +1831,7 @@ static class Tests
 
         // ---- affectation automatique sur factures ouvertes ----
         Payment pay3 = new Payment();
-        pay3.PatientId = pat.Id; pay3.Date = DateTime.Now.ToString("yyyy-MM-14");
+        pay3.PatientId = pat.Id; pay3.Date = DateTime.Now.AddDays(-3).ToString("yyyy-MM-dd");
         pay3.Montant = 100; pay3.Mode = "carte";
         Store.SavePayment(pay3);
         List<PayAlloc> allocs = Store.AutoAllocate(pay3);
@@ -1866,11 +1867,11 @@ static class Tests
 
         // ---- remise en banque ----
         Payment cash1 = new Payment();
-        cash1.PatientId = pat.Id; cash1.Date = DateTime.Now.ToString("yyyy-MM-15");
+        cash1.PatientId = pat.Id; cash1.Date = DateTime.Now.AddDays(-2).ToString("yyyy-MM-dd");
         cash1.Montant = 60; cash1.Mode = "especes";
         Store.SavePayment(cash1);
         Payment cash2 = new Payment();
-        cash2.PatientId = pat.Id; cash2.Date = DateTime.Now.ToString("yyyy-MM-16");
+        cash2.PatientId = pat.Id; cash2.Date = DateTime.Now.AddDays(-1).ToString("yyyy-MM-dd");
         cash2.Montant = 40; cash2.Mode = "especes";
         Store.SavePayment(cash2);
         List<Payment> toDeposit = Store.UndepositedPayments("especes");
@@ -1881,7 +1882,7 @@ static class Tests
         CheckEq(dep.Number, "RB-" + year + "-00001", "Remise : numéro RB séquentiel");
         CheckEq(dep.Total, 160.0, "Remise : total exact des règlements remis");
         CheckEq(Store.UndepositedPayments("especes").Count, 0, "Remise : plus aucun règlement en attente");
-        Store.ReconcileDeposit(dep, 160, DateTime.Now.ToString("yyyy-MM-17"));
+        Store.ReconcileDeposit(dep, 160, DateTime.Now.AddDays(-1).ToString("yyyy-MM-dd"));
         CheckEq(dep.ReconciledAmount, 160.0, "Remise : rapprochement bancaire enregistré");
 
         // ---- journal recettes/dépenses ----
@@ -1909,7 +1910,7 @@ static class Tests
         try
         {
             Payment late = new Payment();
-            late.PatientId = pat.Id; late.Date = DateTime.Now.ToString("yyyy-MM-18");
+            late.PatientId = pat.Id; late.Date = DateTime.Now.ToString("yyyy-MM-dd");
             late.Montant = 10; late.Mode = "especes";
             Store.SavePayment(late);
         }
@@ -1928,13 +1929,13 @@ static class Tests
         Store.Data.Settings.TvaMode = "franchise";
         Invoice inv3 = new Invoice();
         inv3.PatientId = pat2.Id;
-        inv3.Date = DateTime.Now.ToString("yyyy-MM-05");
+        inv3.Date = DateTime.Now.AddDays(-2).ToString("yyyy-MM-dd");
         List<InvoiceLine> lines3 = new List<InvoiceLine>();
         lines3.Add(new InvoiceLine { Libelle = "Consultation", Qte = 1, PrixUnitaireHt = 30, TvaTaux = -1 });
         Store.SaveInvoiceDraft(inv3, lines3);
         Store.IssueInvoice(inv3);
         Payment pay4 = new Payment();
-        pay4.PatientId = pat2.Id; pay4.Date = DateTime.Now.ToString("yyyy-MM-06");
+        pay4.PatientId = pat2.Id; pay4.Date = DateTime.Now.AddDays(-1).ToString("yyyy-MM-dd");
         pay4.Montant = 10; pay4.Mode = "especes";
         Store.SavePayment(pay4);
         ReminderLetter rem2 = new ReminderLetter();
@@ -1957,6 +1958,271 @@ static class Tests
             if (e2.Summary != null && e2.Summary.IndexOf("Blanc", StringComparison.OrdinalIgnoreCase) >= 0) noName = false;
         Check(noName, "RGPD comptable : aucun nom du patient dans le journal d'audit après effacement");
     }
+    // ------------------------------------------------------------------
+    // Modules cliniques (courriers, ordonnances, laboratoires, plans de
+    // traitement) et correctifs v1.1.1 : telephones herites de la 1.0.x,
+    // copie de travail du rendez-vous, feries dedoubles, series en conflit,
+    // brouillons non comptes comme dettes, antidatage, verrou NAS en veille.
+    // ------------------------------------------------------------------
+    static void TestClinic()
+    {
+        string dir = SetupDir("clinic");
+        Vault.CreateNew(dir);
+        Store.DataDir = dir;
+        Store.CurrentUser = Admin();
+        Store.Data.Users.Add(Store.CurrentUser);
+        Store.EnsureClinicLists();
+        Store.EnsureAgendaDefaults();   // listes agenda (dont Tasks) + feries
+        Store.Save();
+
+        // ---- telephone : la cle 1.0.x est conservee, la cle accentuee de la
+        //      fenetre 1.1.0 est relue sans perte ----
+        Patient p1 = new Patient();
+        p1.Nom = "Vasseur"; p1.Prenom = "Julie"; p1.Telephone = "06 11 22 33 44";
+        Store.SavePatient(p1);
+        Store.Save();
+        byte[] boxed = File.ReadAllBytes(Store.ContainerPath);
+        byte[] plain;
+        Check(AesBox.TryDecrypt(Vault.MasterKey, boxed, out plain), "Clinique : conteneur déchiffré pour le test");
+        string jSaved = Encoding.UTF8.GetString(plain);
+        Check(jSaved.Contains("\"Telephone\":"), "Téléphone : clé « Telephone » (1.0.x) stockée, pas d'accent");
+        string jAccented = jSaved.Replace("\"Telephone\":", "\"Téléphone\":");
+        File.WriteAllBytes(Store.ContainerPath,
+            AesBox.Encrypt(Vault.MasterKey, Encoding.UTF8.GetBytes(jAccented)));
+        Store.Data = new AppData();
+        Check(Store.ReloadFromDisk(), "Téléphone : relecture du conteneur (base « fenêtre 1.1.0 »)");
+        Patient back1 = Store.GetPatient(p1.Id);
+        Check(back1 != null && back1.Telephone == "06 11 22 33 44",
+            "Téléphone : numéro conservé (clé accentuée migrée à la lecture)");
+        Store.CurrentUser = Admin();
+
+        Patient p = new Patient();
+        p.Nom = "Marchand"; p.Prenom = "Léa"; p.DateNaissance = "1990-04-12";
+        Store.SavePatient(p);
+
+        // ---- courriers : signataire praticien, archivage chiffre ----
+        Letter l = new Letter();
+        l.PatientId = p.Id; l.Titre = "Attestation de soins"; l.Kind = "attestation";
+        l.Body = "Je soussigné(e) Dr Test atteste que Léa Marchand a bénéficié de soins dentaires.";
+        l.Signataire = "Dr Test";
+        Store.SaveLetter(l);
+        List<Letter> letters = Store.LettersFor(p.Id);
+        Check(letters.Count == 1 && letters[0].Signataire == "Dr Test",
+            "Courrier : signataire praticien enregistré (jamais l'assistante connectée)");
+        Check(letters[0].PFileId.Length > 0, "Courrier : copie archivée chiffrée dans les Documents du patient");
+
+        // ---- ordonnances : RPPS du prescripteur figé, assistante refusee ----
+        User prat = PraticienUser("prat-c", "Dr Rivière");
+        prat.Rpps = "1010203040";
+        Store.Data.Users.Add(prat);
+        Store.CurrentUser = prat;
+        Prescription rx = new Prescription();
+        rx.PatientId = p.Id;
+        rx.Lines.Add(new RxLine { Medicament = "Amoxicilline 1 g", Posologie = "1 matin et soir", Duree = "6 jours" });
+        Store.SavePrescription(rx);
+        Check(Store.PrescriptionsFor(p.Id).Count == 1, "Ordonnance : enregistrée dans le dossier patient");
+        CheckEq(rx.PrescriberRpps, "1010203040", "Ordonnance : RPPS du prescripteur figuré à la création");
+        CheckEq(rx.Date, DateTime.Now.ToString("yyyy-MM-dd"), "Ordonnance : date d'émission renseignée");
+        User assist = new User();
+        assist.Id = "assist-c"; assist.Email = "a2@t"; assist.DisplayName = "Aide Soignante";
+        assist.Role = "assistante"; assist.Active = true;
+        Store.Data.Users.Add(assist);
+        Store.CurrentUser = assist;
+        bool rxDenied = false;
+        try
+        {
+            Prescription rx2 = new Prescription();
+            rx2.PatientId = p.Id;
+            rx2.Lines.Add(new RxLine { Medicament = "Interdit" });
+            Store.SavePrescription(rx2);
+        }
+        catch (Exception) { rxDenied = true; }
+        Check(rxDenied, "Ordonnance : refusée à l'assistante (couche données)");
+        Store.CurrentUser = Admin();
+
+        // ---- laboratoires : numerotation, tache de retour auto ----
+        LabOrder lo = new LabOrder();
+        lo.PatientId = p.Id; lo.LabName = "Labo Dentaire"; lo.WorkType = "Couronne";
+        Store.SaveLabOrder(lo);
+        string lbYear = DateTime.Now.Year.ToString();
+        CheckEq(lo.Number, "LB-" + lbYear + "-00001", "Laboratoire : numéro LB-année-séquence");
+        Task labTask = Store.Data.Tasks.Find(t => t.RefId == lo.Id);
+        Check(labTask != null && !labTask.Done, "Laboratoire : tâche de retour créée automatiquement");
+        Store.SetLabOrderStatus(lo, "recu");
+        Task after = Store.Data.Tasks.Find(t => t.RefId == lo.Id);
+        Check(lo.Status == "recu" && lo.ReceivedAt.Length > 0 && after != null && after.Done,
+            "Laboratoire : retour réceptionné, tâche de retour terminée");
+
+        // ---- plans de traitement : seance, statut de ligne, signature ----
+        Quote q2 = new Quote();
+        q2.PatientId = p.Id; q2.Objet = "Prothèse";
+        List<QuoteLine> ql2 = new List<QuoteLine>();
+        ql2.Add(new QuoteLine { Libelle = "Couronne", Qte = 1, PrixUnitaireHt = 1000, TvaTaux = 0, SessionNo = 2 });
+        Store.SaveQuote(q2, ql2);
+        q2.Signatory = "Dr Test";
+        q2.SignatureAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+        Store.SaveQuote(q2, ql2);          // encore brouillon : signature gravee
+        Store.SetQuoteStatus(q2, "accepte");
+        QuoteLine storedLine = Store.Data.QuoteLines.Find(x => x.QuoteId == q2.Id && x.Libelle == "Couronne");
+        Check(storedLine != null && storedLine.SessionNo == 2, "Plan de traitement : numéro de séance persisté");
+        Store.SetQuoteLineStatut(storedLine, "realise");
+        Check(Store.Data.QuoteLines.Find(x => x.Id == storedLine.Id).Statut == "realise",
+            "Plan de traitement : statut de ligne (réalisé) persisté");
+        Check(q2.SignatureHash.Length > 0, "Plan de traitement : empreinte de signature calculée");
+        CheckEq(q2.SignatureHash,
+            Store.SignatureHash(q2.Number, q2.Signatory, q2.SignatureAt, q2.TotalTtc),
+            "Plan de traitement : empreinte de signature déterministe");
+
+        // ---- effacement RGPD des modules cliniques ----
+        string pid = p.Id;
+        Store.EraseClinicFor(pid);
+        Check(Store.LettersFor(pid).Count == 0 && Store.PrescriptionsFor(pid).Count == 0 &&
+              Store.LabOrdersFor(pid).Count == 0,
+            "RGPD clinique : courriers, ordonnances et bons de laboratoire effacés");
+
+        // ---- rendez-vous : copie de travail (« Fermer » n'applique rien) ----
+        Store.EnsureAgendaDefaults();
+        Appointment ap = new Appointment();
+        ap.PatientId = pid;
+        ap.PraticienId = "prat-c";
+        ap.RoomId = Store.Data.Rooms[0].Id;
+        ap.TypeId = Store.Data.ApptTypes[0].Id;
+        ap.Start = DateTime.Now.AddDays(3).ToString("yyyy-MM-dd") + "T09:00";
+        ap.DurationMin = 30;
+        Store.SaveAppointment(ap, false, null);
+        Appointment work = Store.CloneAppt(ap);
+        work.Start = DateTime.Now.AddDays(3).ToString("yyyy-MM-dd") + "T11:00";
+        work.Notes = "modifié puis fermé sans enregistrer";
+        // « Fermer » : la copie est jetee, l'objet stocke ne doit pas avoir bouge
+        Appointment stored = Store.GetAppt(ap.Id);
+        Check(stored.Start == ap.Start && stored.Notes.Length == 0,
+            "Rendez-vous : « Fermer » n'applique rien (copie de travail)");
+        int auditBefore = Store.Data.Audit.Count;
+        int changesBefore = Store.Data.ApptChanges.Count;
+        Store.SaveAppointment(work, false, null);
+        stored = Store.GetAppt(ap.Id);
+        Check(stored.Start == work.Start && stored.Notes == work.Notes,
+            "Rendez-vous : « Enregistrer » applique la copie");
+        bool hasMove = false;
+        for (int i = auditBefore; i < Store.Data.Audit.Count; i++)
+            if (Store.Data.Audit[i].Action == "appt.move") hasMove = true;
+        Check(hasMove, "Rendez-vous : déplacement historisé dans l'audit (appt.move)");
+        Check(Store.Data.ApptChanges.Count > changesBefore,
+            "Rendez-vous : changement tracé dans l'historique (qui, quand, quoi)");
+        // fermeture sans changement : aucune ecriture ni audit
+        int auditNoop = Store.Data.Audit.Count;
+        Appointment work2 = Store.CloneAppt(stored);
+        Store.SaveAppointment(work2, false, null);
+        CheckEq(Store.Data.Audit.Count, auditNoop, "Rendez-vous : fermeture sans modification = aucun audit");
+
+        // ---- séries : une occurrence en conflit est SAUTÉE, jamais posée ----
+        Patient p2 = new Patient();
+        p2.Nom = "Ory"; p2.Prenom = "Zoé";
+        Store.SavePatient(p2);
+        Appointment blocker = new Appointment();
+        blocker.PatientId = p2.Id;
+        blocker.PraticienId = "prat-c"; blocker.RoomId = ap.RoomId; blocker.TypeId = ap.TypeId;
+        blocker.Start = DateTime.Now.AddDays(10).ToString("yyyy-MM-dd") + "T14:00";
+        blocker.DurationMin = 60;
+        Store.SaveAppointment(blocker, false, null);
+        Appointment first = new Appointment();
+        first.PatientId = p2.Id; first.PraticienId = "prat-c"; first.RoomId = ap.RoomId; first.TypeId = ap.TypeId;
+        first.Start = DateTime.Now.AddDays(3).ToString("yyyy-MM-dd") + "T14:00";
+        first.DurationMin = 30;
+        RecurrenceRule rule = new RecurrenceRule();
+        rule.Kind = "weekly"; rule.Interval = 1; rule.Count = 4;
+        List<DateTime> skipped;
+        List<Appointment> created = Store.CreateSeries(first, rule, out skipped);
+        CheckEq(created.Count, 4, "Série : 4 occurrences posées (le conflit est sauté, pas posé en silence)");
+        CheckEq(skipped.Count, 1, "Série : le conflit est signalé à l'utilisateur (1 occurrence sautée)");
+        int atConflict = 0;
+        foreach (Appointment x in Store.Data.Appointments)
+            if (x.Active && x.Start == blocker.Start && x.PraticienId == blocker.PraticienId) atConflict++;
+        CheckEq(atConflict, 1, "Série : aucun rendez-vous posé en double sur le créneau occupé");
+
+        // ---- jours fériés : lancement répété sans duplication ----
+        int closuresBefore = Store.Data.Closures.Count;
+        Store.EnsureAgendaDefaults();
+        Store.EnsureAgendaDefaults();
+        CheckEq(Store.Data.Closures.Count, closuresBefore, "Jours fériés : relance sans duplication");
+        bool dup = false;
+        for (int i = 0; i < Store.Data.Closures.Count; i++)
+            for (int j2 = i + 1; j2 < Store.Data.Closures.Count; j2++)
+                if (Store.Data.Closures[i].PraticienId == "" && Store.Data.Closures[i].AllDay &&
+                    Store.Data.Closures[j2].Date == Store.Data.Closures[i].Date &&
+                    Store.Data.Closures[j2].PraticienId == "" && Store.Data.Closures[j2].AllDay) dup = true;
+        Check(!dup, "Jours fériés : une seule fermeture cabinet par date");
+
+        // ---- facturation : brouillon != dette, relance impossible, antidatage ----
+        Patient p3 = new Patient();
+        p3.Nom = "Ory"; p3.Prenom = "Zoé";
+        Store.SavePatient(p3);
+        Invoice draft = new Invoice();
+        draft.PatientId = p3.Id;
+        List<InvoiceLine> dl = new List<InvoiceLine>();
+        dl.Add(new InvoiceLine { Libelle = "Composite", Qte = 1, PrixUnitaireHt = 90, TvaTaux = -1 });
+        Store.SaveInvoiceDraft(draft, dl);
+        bool debtorHasDraft = false;
+        foreach (Store.DebtorInfo d in Store.Debtors())
+            if (d.PatientId == p3.Id) debtorHasDraft = true;
+        Check(!debtorHasDraft, "Facturation : un brouillon n'est pas une dette");
+        bool reminderDenied = false;
+        try { Store.SaveReminderLetter(new ReminderLetter { PatientId = p3.Id, Niveau = 1 }); }
+        catch (Exception) { reminderDenied = true; }
+        Check(reminderDenied, "Facturation : relance impossible sans facture émise impayée");
+        Invoice future = new Invoice();
+        future.PatientId = p3.Id;
+        future.Date = DateTime.Now.AddDays(5).ToString("yyyy-MM-dd");
+        List<InvoiceLine> fl = new List<InvoiceLine>();
+        fl.Add(new InvoiceLine { Libelle = "Soins", Qte = 1, PrixUnitaireHt = 50, TvaTaux = -1 });
+        Store.SaveInvoiceDraft(future, fl);
+        bool futureDenied = false;
+        try { Store.IssueInvoice(future); }
+        catch (Exception ex) { futureDenied = ex.Message.Contains("futur"); }
+        Check(futureDenied && future.Number.Length == 0, "Facturation : date future refusée à l'émission");
+        Payment postdated = new Payment();
+        postdated.PatientId = p3.Id; postdated.Date = DateTime.Now.AddDays(3).ToString("yyyy-MM-dd");
+        postdated.Montant = 10; postdated.Mode = "especes";
+        bool payFutureDenied = false;
+        try { Store.SavePayment(postdated); }
+        catch (Exception ex) { payFutureDenied = ex.Message.Contains("futur"); }
+        Check(payFutureDenied, "Facturation : règlement postdaté refusé");
+
+        // ---- devis : arithmétique décimale (2 x 45,505 = 91,01) ----
+        List<QuoteLine> qdl = new List<QuoteLine>();
+        qdl.Add(new QuoteLine { Libelle = "Test", Qte = 2, PrixUnitaireHt = 45.505, TvaTaux = 20 });
+        double qh, qtv, qttc;
+        QuoteMath.Compute(qdl, true, 20, out qh, out qtv, out qttc);
+        CheckEq(qh, 91.01, "Devis : arrondi décimal (2 x 45,505 = 91,01)");
+        CheckEq(qtv, 18.20, "Devis : TVA dérivée exacte au centime");
+
+        // ---- comptes : RPPS ----
+        User nu = Store.CreateUser("n@t.test", "Dr Nouveau", "praticien", "MotDePasse123", "5566778899");
+        CheckEq(nu.Rpps, "5566778899", "Comptes : RPPS enregistré à la création");
+        Store.SaveUserRpps(nu, "1122334455");
+        CheckEq(nu.Rpps, "1122334455", "Comptes : RPPS modifiable (admin uniquement)");
+
+        // ---- verrou NAS : mise en veille, reprise par l'autre poste ----
+        string nasDir = Dir("nas-wake");
+        Store.DataDir = nasDir;
+        string lockReason;
+        Check(NasLock.Acquire(out lockReason), "Verrou NAS : verrou acquis par ce poste");
+        Store.Save();
+        long size1 = new FileInfo(Store.ContainerPath).Length;
+        LockInfo other = new LockInfo();
+        other.Machine = "AUTRE-POSTE"; other.User = "Autre"; other.Pid = 4242;
+        other.Token = "pas-notre-jeton"; other.HeartbeatUtc = DateTime.UtcNow;
+        File.WriteAllText(NasLock.LockPath, other.ToJson(), Encoding.UTF8);
+        Store.Save();   // le poste reveille ne doit PAS ecraser
+        Check(!NasLock.IsWriter, "Verrou NAS : poste réveillé perd le statut d'écrivain");
+        Check(Store.WritesBlocked, "Verrou NAS : bascule en lecture seule après reprise du verrou");
+        long size2 = new FileInfo(Store.ContainerPath).Length;
+        CheckEq(size2, size1, "Verrou NAS : le conteneur n'est PAS écrasé par le poste réveillé");
+        NasLock.Release();
+        Store.WritesBlocked = false;
+        Store.WritesBlockedReason = "";
+    }
+
     static bool EqualsBytes(byte[] a, byte[] b)
     {
         if (a == null || b == null || a.Length != b.Length) return false;
